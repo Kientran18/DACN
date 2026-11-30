@@ -38,6 +38,7 @@ pip install -r requirements.txt
 | Điểm rủi ro có giải thích | Chỉ test Linux (synthetic) | Trung bình |
 | Response `dry_run` + duyệt | Chỉ test Linux (backend giả) | Trung bình |
 | Rule Sigma | Chưa chạy trên VM | Cao: chỉ demo nếu diễn tập đạt (bước 9b) |
+| ML_BEHAVIOR / ML_STATIC | Chưa chạy trên VM; chỉ test Linux (synthetic) | Cao: chỉ demo nếu tối nay chạy được (mục 3c) |
 
 Gợi ý: phần chính chỉ dùng các dòng rủi ro thấp. DET-010, response và điểm rủi ro chỉ đưa vào nếu diễn tập tối nay chạy đúng.
 
@@ -109,15 +110,91 @@ python scripts\demo\dacn_demo.py --dry-run --steps all     # xem trước mọi 
 python scripts\demo\dacn_demo.py                           # menu; nhập token viewer khi được hỏi (không hiện khi gõ)
 ```
 
-- Menu: `1`..`8`, nhiều bước một lúc (`2,3,4`), `A` = 1,2,3,4,5,7,8 (bước 6 chạy riêng vì chưa có bằng chứng VM), `R` in lại kết quả,
+- Menu: `1`..`9` (bước 9 là ML, cần mục 3c), nhiều bước một lúc (`2,3,4`), `A` = 1,2,3,4,5,7,8 (bước 6 chạy riêng vì chưa có bằng chứng VM), `R` in lại kết quả,
   `Q` thoát và ghi báo cáo.
 - Không hỏi xác nhận: `--steps A --yes`. Thêm DNS/network cho bước 5: `--with-network`. Đổi thời gian chờ: `--timeout 600`.
 - Đã chạy tay rồi, chỉ muốn kiểm tra: `--check-only --steps 2 --since 2026-11-30T02:00:00Z`.
 - Token đọc bằng `getpass` của Python nên **không** vào PowerShell 4104. Có thể dùng `--token-file <tệp>`.
 - `PASS` = thấy alert mới của rule kỳ vọng trong thời gian chờ (bước 1, 5: không có alert của rule DACN sau 60 s và khi core đã nạp
   hết). Đây là quan sát một lần. `marker_in_alert: False` nghĩa là có alert của rule nhưng không đối chiếu được marker (ví dụ DET-010).
-- Kiểm tra trên Linux: `python -m pytest -q tests/test_demo_script.py` (21 test: lệnh của bước 2/3/4/8 được rule thật DET-001/003/004/203
+- Kiểm tra trên Linux: `python -m pytest -q tests/test_demo_script.py` (27 test: lệnh của bước 2/3/4/8 được rule thật DET-001/003/004/203
   MATCH, bước khác không làm DET-001/004 MATCH, phạm vi registry/task, logic so sánh, dry-run không chạy lệnh). **Chưa chạy trên Windows.**
+
+## 3c. Thử ML trên VM (bước 9 của `dacn_demo.py`)
+
+> **Chưa từng chạy trên VM.** ML tắt mặc định; mô hình là NHÁP; không có số liệu chất lượng; điểm ML chỉ cộng tối đa 12 + 12 = 24/100
+> vào điểm rủi ro, **không tạo alert, không response**. Chỉ đưa vào demo nếu tối nay chạy được.
+
+Bước 9 chép `whoami.exe` (đã ký, PE32+) thành `%TEMP%\dacn_lab\DACN_DEMO_ML_<run_id>.exe`, chạy nó, chờ core chấm ML, đọc
+`/risk/process` của tiến trình đó, rồi xóa tệp. Kỳ vọng:
+- **ML_BEHAVIOR** `SCORED`, điểm gần **1.0**: tên tệp chứa `run_id` nên ảnh tiến trình, cặp cha–con (`python.exe>dacn_demo_ml_….exe`) và
+  cặp ảnh–người dùng đều chưa có trong baseline. Thành phần rủi ro khoảng 12 điểm (mức `low`). Script chỉ in tên đặc trưng, số lần gặp
+  trong baseline và độ hiếm, không in đường dẫn hay tên người dùng.
+- **ML_STATIC** (chỉ khi bật và cài được `lightgbm` + `thrember`): `SCORED` với điểm của mô hình EMBER2024 Win64. **Không hứa trước điểm
+  cao hay thấp** (chưa có ngưỡng cho DACN). Nếu thiếu thư viện: `INSUFFICIENT_TELEMETRY / DEPENDENCY_MISSING`, bước 9 ra `PARTIAL`.
+- Có thể kèm alert **DACN-DET-010** vì chép-chạy-xóa trong Temp; script liệt kê ở `other_fresh_alerts`.
+
+### Bước A — (tùy chọn) cài thư viện cho ML_STATIC
+```powershell
+pip install -r requirements-ml.txt
+pip install git+https://github.com/FutureComputing4AI/EMBER2024.git     # thrember: không có trên PyPI, CHƯA thử trên Windows
+python -c "import lightgbm, thrember; print('ok')"
+```
+Nếu một lệnh lỗi (chưa có wheel cho phiên bản Python, `oscrypto`/`signify`…), **bỏ ML_STATIC**, chỉ dùng ML_BEHAVIOR. Gửi lỗi cho Claude nếu muốn.
+
+### Bước B — train baseline ML_BEHAVIOR (cần dừng core: DuckDB chỉ cho một tiến trình mở tệp)
+Cửa sổ A (Administrator, đã activate venv, đặt `$env:PYTHONPATH`):
+```powershell
+python -m edr_ctl stop --config C:\dacn_edr\edr.yaml
+$until = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss+00:00")
+$since = (Get-Date).ToUniversalTime().AddDays(-30).ToString("yyyy-MM-ddTHH:mm:ss+00:00")
+python -m detection.ml.behavior train --db C:\dacn_edr\silver\endpoint_silver.duckdb --since $since --until $until `
+  --out C:\dacn_edr\models\behavior-demo --model-version behavior-demo-1
+```
+Mong đợi: một dòng JSON có `n_processes` (≥ 200, nếu ít hơn lệnh từ chối `BASELINE_TOO_SMALL`). Ghi lại con số này.
+
+Nói trung thực: cửa sổ 30 ngày này có cả hoạt động thử nghiệm (Atomic, EICAR, kịch bản lab), không phải baseline "sạch" đã kiểm chứng.
+Baseline chỉ lưu sha256 của giá trị; vẫn **không commit** thư mục `C:\dacn_edr\models\`.
+
+### Bước C — bật ML trong cấu hình
+```powershell
+Copy-Item C:\DACN\config\ml-detectors.yaml C:\DACN\config\ml-detectors.yaml.bak
+Join-Path $env:TEMP "dacn_lab"          # chép đường dẫn này cho allowed_dirs
+notepad C:\DACN\config\ml-detectors.yaml
+```
+Sửa thành (giữ dòng `version: 1`; dùng nháy đơn để YAML không hiểu sai dấu `\`):
+```yaml
+version: 1
+static_pe:
+  enabled: false                       # true CHỈ khi bước A in 'ok'
+  allowed_dirs: ['C:\Users\<tên>\AppData\Local\Temp\dacn_lab']
+  models_root: 'C:\DACN\models\ember2024'
+  max_bytes: 67108864
+behavior:
+  enabled: true
+  model_dir: 'C:\dacn_edr\models\behavior-demo'
+```
+
+### Bước D — chạy
+```powershell
+python -m edr_ctl start --config C:\dacn_edr\edr.yaml --live            # cửa sổ A
+```
+Cửa sổ B: `python scripts\demo\dacn_demo.py --steps 9`. Dòng đầu phải in `ML: enabled={'ML_STATIC': ..., 'ML_BEHAVIOR': True}`.
+Nếu `last_error` khác `None` hoặc bước 9 báo lỗi, xem `python -m edr_ctl logs --config C:\dacn_edr\edr.yaml --name core` và gửi Claude.
+
+Trên dashboard: tab **Rủi ro** (`#/risk`) → *Theo tiến trình*: tiến trình `DACN_DEMO_ML_…` có thành phần `ML_BEHAVIOR` (điểm ML × 12, lý do
+"mô hình nháp, chưa hiệu chỉnh"). Ở khung rủi ro của mọi alert, mục *Chưa đánh giá* không còn ghi `ML_BEHAVIOR: DISABLED`.
+
+### Bước E — sau demo, trả về mặc định
+```powershell
+python -m edr_ctl stop --config C:\dacn_edr\edr.yaml
+Copy-Item C:\DACN\config\ml-detectors.yaml.bak C:\DACN\config\ml-detectors.yaml -Force
+git -C C:\DACN status --short config\      # không còn thay đổi
+```
+(Hoặc khôi phục snapshot.) Để cấu hình đã sửa sẽ làm `git pull` sau này báo xung đột.
+
+Nói với thầy: "ML_BEHAVIOR học baseline từ dữ liệu Silver của chính VM, chấm độ hiếm của tiến trình mới và giải thích từng đặc trưng;
+điểm chỉ cộng vào rủi ro để ưu tiên điều tra. Hiếm không có nghĩa là độc hại, và đây là mô hình nháp chưa có số đo."
 
 ## 4. Kịch bản demo (không giới hạn thời gian; chỉ demo phần đã chạy được)
 
@@ -390,6 +467,7 @@ Rồi khôi phục snapshot `clean` hoặc `demo_ready`.
 | 8 DET-203 | | | |
 | 9 Response dry_run | | | |
 | 9b Sigma | | | |
+| ML (bước 9 của script) | | | |
 
 ## 9. Quyền riêng tư trong slide và ảnh chụp
 

@@ -67,7 +67,7 @@ def test_step8_matches_det203_only_through_4104():
     assert _outcome("dacn-det-001", _row(image_path=img, command_line=cl)) == "NO_MATCH"
 
 
-@pytest.mark.parametrize("step", ["1", "5", "6", "7"])
+@pytest.mark.parametrize("step", ["1", "5", "6", "7", "9"])
 def test_other_steps_do_not_trigger_det001_or_det004(step):
     for img, cl in _cmd_rows(step):
         for rule in ("dacn-det-001", "dacn-det-004"):
@@ -90,7 +90,7 @@ def test_expected_rules_exist_and_are_enabled():
 
 
 # --------------------------------------------------------------------------------- phạm vi thao tác
-ALLOWED_EXE = {CTX.ps, CTX.cmd, CTX.reg, CTX.schtasks, CTX.whoami, "SLEEP"}
+ALLOWED_EXE = {CTX.ps, CTX.cmd, CTX.reg, CTX.schtasks, CTX.whoami, "SLEEP", demo.ml_exe_path(CTX)}
 
 
 def test_actions_use_only_allowed_programs_and_scopes():
@@ -171,7 +171,7 @@ def test_parse_steps():
     assert demo.parse_steps("2, 3") == ["2", "3"]
     assert demo.parse_steps("all") == list(demo.STEPS)
     with pytest.raises(ValueError):
-        demo.parse_steps("9")
+        demo.parse_steps("99")
 
 
 # --------------------------------------------------------------------------------- dry-run không chạy gì
@@ -187,3 +187,50 @@ def test_dry_run_executes_nothing(monkeypatch, capsys):
 
 def test_refuses_non_loopback_api():
     assert demo.main(["--dry-run", "--steps", "1", "--api", "http://10.0.0.5:8765"]) == 2
+
+
+# --------------------------------------------------------------------------------- bước 9 (ML)
+def test_ml_step_runs_only_a_copy_inside_lab_dir_and_cleans_up():
+    st = demo.STEPS["9"]
+    (cmd,) = st["actions"](CTX)
+    assert cmd == [demo.ml_exe_path(CTX)]
+    assert demo.ml_exe_path(CTX).startswith(CTX.lab_dir) and "DACN_DEMO_ML_" in cmd[0]
+    assert st["prep"] is demo._prep_ml and st["post_after_check"] is demo._clean_ml
+    assert "9" not in demo.SAFE_ALL
+
+
+def test_ml_prep_and_clean_copy_whoami(tmp_path, monkeypatch):
+    src = tmp_path / "whoami.exe"; src.write_bytes(b"MZ-test")
+    c = demo.Ctx("t9"); c.whoami = str(src); c.lab_dir = str(tmp_path / "dacn_lab")
+    demo._prep_ml(c)
+    assert Path(demo.ml_exe_path(c)).read_bytes() == b"MZ-test"
+    demo._clean_ml(c)
+    assert not Path(demo.ml_exe_path(c)).exists()
+
+
+def _risk(*comps, not_eval=()):
+    return {"score": 12.0, "level": "low", "components": list(comps), "not_evaluated": list(not_eval)}
+
+
+BEH = {"category": "ML_BEHAVIOR", "ml_score": 1.0, "points": 12.0,
+       "details": {"explanation": {"features": {"image_path": {"value": "C:\\Users\\secret\\x.exe", "baseline_count": 0, "rarity": 1.0}}}}}
+
+
+def test_evaluate_ml_disabled_and_missing_process():
+    assert demo.evaluate_ml({"ML_BEHAVIOR": False, "ML_STATIC": False}, _risk())["verdict"] == "FAIL"
+    assert demo.evaluate_ml({"ML_BEHAVIOR": True}, None)["verdict"] == "FAIL"
+
+
+def test_evaluate_ml_behavior_scored_pass_without_leaking_values():
+    r = demo.evaluate_ml({"ML_BEHAVIOR": True, "ML_STATIC": False}, _risk(BEH))
+    assert r["verdict"] == "PASS" and r["ml"]["ML_BEHAVIOR"]["ml_score"] == 1.0
+    assert "secret" not in json.dumps(r)
+    assert r["ml"]["ML_BEHAVIOR"]["features"]["image_path"] == {"baseline_count": 0, "rarity": 1.0}
+
+
+def test_evaluate_ml_static_insufficient_is_partial_and_pending_waits():
+    ne = [{"source": "ML_STATIC", "reason": "DEPENDENCY_MISSING"}]
+    r = demo.evaluate_ml({"ML_BEHAVIOR": True, "ML_STATIC": True}, _risk(BEH, not_eval=ne))
+    assert r["verdict"] == "PARTIAL" and r["ml"]["ML_STATIC"] == {"status": "INSUFFICIENT_TELEMETRY", "reason": "DEPENDENCY_MISSING"}
+    r2 = demo.evaluate_ml({"ML_BEHAVIOR": True}, _risk())
+    assert r2["verdict"] == "FAIL" and r2["ml_done"] is False

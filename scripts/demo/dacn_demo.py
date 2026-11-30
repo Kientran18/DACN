@@ -26,6 +26,7 @@ import base64
 import getpass
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -138,6 +139,23 @@ def _clean_4104(c: Ctx) -> None:
         p.unlink()
 
 
+def ml_exe_path(c: Ctx) -> str:
+    return os.path.join(c.lab_dir, f"{c.m('ML')}.exe")
+
+
+def _prep_ml(c: Ctx) -> None:
+    # Bản sao whoami.exe (đã ký, PE32+) với tên mới: chưa từng có trong baseline nên ML_BEHAVIOR phải thấy "hiếm";
+    # nằm trong thư mục lab để ML_STATIC (nếu bật, allowed_dirs gồm thư mục lab) chấm được byte hiện tại.
+    os.makedirs(c.lab_dir, exist_ok=True)
+    shutil.copyfile(c.whoami, ml_exe_path(c))
+
+
+def _clean_ml(c: Ctx) -> None:
+    p = Path(ml_exe_path(c))
+    if p.exists():
+        p.unlink()
+
+
 def _tree_chain(c: Ctx) -> str:
     v = c.m("TREE")
     parts = [f"echo dacn_tree> %TEMP%\\{v}.txt", "whoami", f"reg add {TEST_KEY} /v {v} /d test /f"]
@@ -196,6 +214,11 @@ STEPS: Dict[str, Dict[str, Any]] = {
           "expect_rules": ["DACN-DET-203"], "script_check": True,
           "prep": _prep_4104, "post": _clean_4104,
           "actions": lambda c: [[c.ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_4104_path(c)]]},
+    "9": {"title": "ML: chạy một tiến trình mới (bản sao whoami.exe trong %TEMP%\\dacn_lab), xem ML_BEHAVIOR/ML_STATIC trong điểm rủi ro",
+          "evidence": "CHƯA chạy trên VM; ML tắt mặc định, cần train baseline và bật config/ml-detectors.yaml (xem DEMO_TIEN_DO mục 3c)",
+          "expect_rules": [], "ml_check": True,
+          "prep": _prep_ml, "post_after_check": _clean_ml,
+          "actions": lambda c: [[ml_exe_path(c)]]},
 }
 SAFE_ALL = ["1", "2", "3", "4", "5", "7", "8"]     # "A" trong menu; bước 6 chạy riêng vì chưa có bằng chứng VM
 
@@ -240,6 +263,56 @@ def evaluate(step: Dict, alerts: List[Dict], t0: datetime, marker: Optional[str]
             hits = with_marker
     return {"verdict": "FAIL" if missing else "PASS", "found": [summarize(a) for a in hits], "missing": missing,
             "marker_in_alert": linked}
+
+
+def evaluate_ml(enabled: Dict[str, bool], risk_out: Optional[Dict]) -> Dict:
+    """So kết quả điểm rủi ro của tiến trình demo với kỳ vọng ML (hàm thuần, dùng trong test).
+    ML_BEHAVIOR bật: phải có thành phần SCORED (tiến trình mới nên điểm hiếm kỳ vọng gần 1.0).
+    ML_STATIC bật: SCORED là đạt; INSUFFICIENT_TELEMETRY (ví dụ DEPENDENCY_MISSING) ghi lý do, kết luận PARTIAL."""
+    on = [d for d in ("ML_BEHAVIOR", "ML_STATIC") if enabled.get(d)]
+    if not on:
+        return {"verdict": "FAIL", "ml_note": "ML đang tắt (core.ml.enabled đều false): xem mục 3c, bật config/ml-detectors.yaml"}
+    if risk_out is None:
+        return {"verdict": "FAIL", "ml_note": "chưa thấy Event 1 của tiến trình demo trong Silver"}
+    comps = {c["category"]: c for c in risk_out.get("components", []) if c.get("category") in ("ML_BEHAVIOR", "ML_STATIC")}
+    insuff = {x["source"]: x.get("reason") for x in risk_out.get("not_evaluated", []) if x.get("source") in ("ML_BEHAVIOR", "ML_STATIC")}
+    ml: Dict[str, Any] = {}
+    for d in on:
+        if d in comps:
+            c = comps[d]
+            feats = ((c.get("details") or {}).get("explanation") or {}).get("features") or {}
+            ml[d] = {"status": "SCORED", "ml_score": c.get("ml_score"), "points": c.get("points"),
+                     # chỉ tên đặc trưng, số lần gặp trong baseline và độ hiếm; KHÔNG in giá trị (đường dẫn, người dùng)
+                     "features": {k: {"baseline_count": v.get("baseline_count"), "rarity": v.get("rarity")} for k, v in feats.items()}}
+        elif d in insuff:
+            ml[d] = {"status": "INSUFFICIENT_TELEMETRY", "reason": insuff[d]}
+        else:
+            ml[d] = {"status": "PENDING"}
+    beh_ok = not enabled.get("ML_BEHAVIOR") or ml["ML_BEHAVIOR"]["status"] == "SCORED"
+    sta_ok = not enabled.get("ML_STATIC") or ml["ML_STATIC"]["status"] == "SCORED"
+    done = all(v["status"] != "PENDING" for v in ml.values())
+    verdict = "PASS" if beh_ok and sta_ok else ("PARTIAL" if done and any(v["status"] == "SCORED" for v in ml.values()) else "FAIL")
+    return {"verdict": verdict, "ml": ml, "ml_done": done, "risk_score": risk_out.get("score"), "risk_level": risk_out.get("level")}
+
+
+def ml_wait(api: Api, c: Ctx, t0: datetime, timeout: int) -> Dict:
+    enabled = (((api.get("/health").get("core") or {}).get("ml") or {}).get("enabled")) or {}
+    deadline = time.monotonic() + timeout
+    while True:
+        risk_out = None
+        items = api.get("/investigation/process-search", image=c.m("ML"), limit=50).get("items", [])
+        if items:
+            w = items[-1]
+            risk_out = api.get("/risk/process", hostname=w["hostname"], process_guid=w["process_guid"])
+        res = evaluate_ml(enabled, risk_out)
+        left = deadline - time.monotonic()
+        if (res.get("ml_done") or not any(enabled.values())) or left <= 0:
+            break
+        print(f"   ... chờ tín hiệu ML ({int(left)} s còn lại; pending_segments={pending_segments(api)})", flush=True)
+        time.sleep(min(10, max(1, left)))
+    fresh = [a for a in fetch_alerts(api) if is_fresh(a, t0)]
+    res["other_fresh_alerts"] = sorted({a.get("rule_id") for a in fresh})   # ví dụ DET-010 vì chép-chạy-xóa trong Temp
+    return res
 
 
 def fetch_alerts(api: Api) -> List[Dict]:
@@ -329,12 +402,18 @@ def run_step(key: str, c: Ctx, api: Optional[Api], args) -> Dict:
     st = STEPS[key]
     marker = st["marker"](c) if "marker" in st else None
     print(f"\n=== Bước {key}: {st['title']}\n    Căn cứ: {st['evidence']}")
-    print("    Kỳ vọng: " + ("không có alert của rule DACN" if st.get("expect_none") else ", ".join(st["expect_rules"]) + " (alert mới)"))
+    print("    Kỳ vọng: " + ("tín hiệu ML_BEHAVIOR (và ML_STATIC nếu bật) SCORED trong điểm rủi ro; ML không tạo alert" if st.get("ml_check")
+                              else "không có alert của rule DACN" if st.get("expect_none") else ", ".join(st["expect_rules"]) + " (alert mới)"))
     acts = [] if args.check_only else st["actions"](c)
     for cmd in acts:
         print("    $ " + show(cmd))
     for cmd in (st.get("cleanup", lambda _: [])(c) if acts else []):
         print("    (dọn) $ " + show(cmd))
+    if "prep" in st and acts:
+        print("    (chuẩn bị) " + {"_prep_ml": f"chép {c.whoami} -> {ml_exe_path(c)}",
+                                    "_prep_4104": f"ghi {script_4104_path(c)}"}.get(st["prep"].__name__, st["prep"].__name__))
+    if "post_after_check" in st and acts:
+        print("    (dọn sau khi kiểm tra) xóa " + ml_exe_path(c))
     if args.dry_run:
         return {"step": key, "title": st["title"], "verdict": "DRY_RUN"}
     if acts and not args.yes and input("    Chạy bước này? [Y/n] ").strip().lower() not in ("", "y", "yes", "c", "co", "có"):
@@ -356,8 +435,17 @@ def run_step(key: str, c: Ctx, api: Optional[Api], args) -> Dict:
             if "verify_clean" in st:
                 cleanup_ok = all(run_cmd(cmd) != 0 for cmd in st["verify_clean"](c))   # query thất bại = đã sạch
         print(f"    Mã thoát: {rcs}" + ("" if cleanup_ok is None else f"; dọn sạch: {cleanup_ok}"))
-    res = wait_and_evaluate(api, st, t0, marker, args.timeout, args.quiet_wait)
-    res.update(extra_checks(api, st, res, c, t0))
+    try:
+        if st.get("ml_check"):
+            res = ml_wait(api, c, t0, args.timeout)
+        else:
+            res = wait_and_evaluate(api, st, t0, marker, args.timeout, args.quiet_wait)
+            res.update(extra_checks(api, st, res, c, t0))
+    finally:
+        if "post_after_check" in st and acts:
+            st["post_after_check"](c)           # xóa tệp demo SAU khi ML đã chấm byte hiện tại
+            if not Path(ml_exe_path(c)).exists():
+                cleanup_ok = True
     if st.get("tree_check") and res.get("tree") == "FAIL" and res["verdict"] == "PASS":
         res["verdict"] = "PARTIAL"
     res.update(step=key, title=st["title"], started_utc=t0.isoformat(), exit_codes=rcs, cleanup_ok=cleanup_ok)
@@ -371,9 +459,11 @@ def print_result(r: Dict) -> None:
         print(f"        alert {a['rule_id']} {a['severity']} nguồn={a.get('source_label')} first_seen={a.get('first_seen_utc')}")
     for k in ("missing", "marker_in_alert", "other_fresh_alerts", "evidence_status", "risk", "source_label", "process_links",
               "script_redacted_view", "script_has_marker", "alert_contains_script_text", "tree", "tree_focus", "tree_children",
-              "tree_note", "error"):
+              "tree_note", "ml_note", "risk_score", "risk_level", "error"):
         if r.get(k) not in (None, [], ""):
             print(f"        {k}: {r[k]}")
+    for d, v in (r.get("ml") or {}).items():
+        print(f"        {d}: {v}")
 
 
 # ------------------------------------------------------------------------------------------------ báo cáo
@@ -388,7 +478,7 @@ def write_report(results: List[Dict], c: Ctx, out_dir: Path) -> Path:
     for r in results:
         found = ", ".join(f"{a['rule_id']} ({a.get('source_label')})" for a in r.get("found", [])) or "-"
         note = []
-        for k in ("marker_in_alert", "other_fresh_alerts", "tree", "script_redacted_view", "alert_contains_script_text",
+        for k in ("ml", "ml_note", "risk_score", "marker_in_alert", "other_fresh_alerts", "tree", "script_redacted_view", "alert_contains_script_text",
                   "process_links", "cleanup_ok", "error"):
             if r.get(k) not in (None, [], ""):
                 note.append(f"{k}={r[k]}")
@@ -405,6 +495,7 @@ DACN demo - chọn bước (có thể nhập nhiều, ví dụ 2,3,4):
   2  DET-001 PowerShell -EncodedCommand       6  DET-010 qua SC03 (chưa có bằng chứng VM)
   3  DET-003 khóa Run HKCU                    7  EICAR -> Defender + DET-201
   4  DET-004 schtasks /create                 8  DET-203 PowerShell 4104
+  9  ML: ML_BEHAVIOR / ML_STATIC (cần bật ML trước, mục 3c)
   A  Chạy 1,2,3,4,5,7,8                        R  In lại kết quả     Q  Thoát và ghi báo cáo
 """
 
@@ -425,6 +516,8 @@ def check_api(api: Api) -> None:
     agent = (h.get("agent") or {}).get("status")
     mode = (h.get("response") or {}).get("mode")
     print(f"API OK. agent={agent}, response.mode={mode}, execute_unlocked={(h.get('response') or {}).get('execute_unlocked')}")
+    ml = ((h.get("core") or {}).get("ml") or {})
+    print(f"ML: enabled={ml.get('enabled')}, last_error={ml.get('last_error')}")
     if agent != "REPORTED":
         print("CẢNH BÁO: agent không ở trạng thái REPORTED; alert có thể không xuất hiện.")
     if mode != "dry_run":
