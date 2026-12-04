@@ -83,7 +83,7 @@ def test_nguong_chi_ap_dung_khi_duoc_cau_hinh(env):
 
 @pytest.mark.parametrize("ten,noi_dung,ly_do", [
     ("x.txt", b"khong phai pe", "NOT_PE"),
-    ("w32.exe", make_pe(0x10B), "NO_MODEL_FOR_KIND"),
+    ("w32.exe", make_pe(0x10B), "NO_MODEL_FOR_KIND"),   # fixture không có thư mục win32
 ])
 def test_insufficient_telemetry(env, ten, noi_dung, ly_do):
     _, models, allowed = env
@@ -160,3 +160,21 @@ def test_thieu_lightgbm_la_dependency_missing(env):
     cfg = StaticScorerConfig(allowed_dirs=[allowed], models_root=models)
     r = StaticScorer(cfg, extractor=lambda b: [0.0] * NDIM, predictor_factory=no_lgb).score_file(allowed / "a.exe")
     assert r.reason == "DEPENDENCY_MISSING"
+
+
+def test_cham_diem_win32_khi_co_mo_hinh(env):
+    _, models, allowed = env
+    write_model(models, "win32")
+    (allowed / "w32.exe").write_bytes(make_pe(0x10B))
+    r = scorer(models, allowed).score_file(allowed / "w32.exe")
+    assert r.status == SCORED and r.file_kind == "win32" and r.model_version == "test-v0-win32"
+    assert r.triggers_response is False
+
+
+def test_thieu_thu_muc_mo_hinh_la_no_model_khong_phai_model_rejected(env):
+    _, models, allowed = env
+    import shutil
+    shutil.rmtree(models / "win64")
+    (allowed / "a.exe").write_bytes(make_pe(0x20B))
+    r = scorer(models, allowed).score_file(allowed / "a.exe")
+    assert r.status == INSUFFICIENT and r.reason == "NO_MODEL_FOR_KIND" and r.score is None

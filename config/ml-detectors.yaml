@@ -2,7 +2,7 @@
 # Tín hiệu ML chỉ góp vào điểm rủi ro (config/risk-scoring.yaml); KHÔNG tạo alert, KHÔNG kích hoạt response.
 # Mô hình đều là NHÁP chưa được Cyber/Data duyệt; không có số liệu chất lượng phát hiện trên dữ liệu của DACN.
 version: 1
-static_pe:                     # EMBER2024 (Dot_Net, Win64) qua detection.ml.static_scorer; cần lightgbm + thrember
+static_pe:                     # EMBER2024 (Win32, Win64, Dot_Net; nhánh thử nghiệm: mô hình TÁC GIẢ, xem models/ember2024/NOTICE.md) qua detection.ml.static_scorer; cần lightgbm + thrember
   enabled: false
   allowed_dirs: []             # chỉ chấm ảnh tiến trình nằm trong các thư mục này (ví dụ thư mục lab); rỗng = không chấm gì
   models_root: models/ember2024

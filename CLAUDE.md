@@ -22,6 +22,8 @@ DACN là đồ án về bảo mật endpoint (EPP/EDR) cho **Windows 10/11**, tr
 - Thực hiện các hành động phản ứng có kiểm soát: Terminate Process, Quarantine File, Block Hash, Add Whitelist.
 - Cung cấp giao diện quản lý trực quan (Dashboard).
 
+> **Nhánh thử nghiệm `research/ember2024-author-models` (2026-12-04):** `models/ember2024/` chứa mô hình của TÁC GIẢ EMBER2024 (Win32, Win64, Dot_Net; HF `joyce8/EMBER2024-benchmark-models` @`e5b945dd`, Apache-2.0) thay cho mô hình tự train, kèm `src/detection/ml/compare_static.py` để so sánh hai bộ; xem `docs/research/ai/02-ember2024-benchmark-models.md`. Không merge vào `claude_implement` khi chưa duyệt.
+
 Các chức năng AI/ML (anomaly detection, risk scoring) mới có giao diện và bộ nạp mô hình (tắt mặc định). Có hai mô hình PE tĩnh EMBER2024 ở trạng thái **nháp** (xem 3.1); từ 2026-11-25 chúng được nối vào luồng như tín hiệu `ML_STATIC` tùy chọn, kèm một detector độ hiếm hành vi `ML_BEHAVIOR`. Cả hai tắt mặc định, chỉ góp vào điểm rủi ro tổng hợp, không tạo alert và không có số liệu chất lượng của DACN.
 
 Phạm vi Giai đoạn 1 (đồ án chuyên ngành, 12 tuần) được ghi tại `docs/scope/phase-1-scope.md` và `docs/decisions/week-1-decisions.md`. Giai đoạn 2 (luận văn) tập trung hiện thực, tích hợp và đánh giá.

@@ -1,0 +1,28 @@
+{
+ "model_version": "ember2024-author-win32-b1e9fc17",
+ "feature_schema_version": "thrember-v3-2568",
+ "artifact_file": "EMBER2024_Win32.model",
+ "artifact_sha256": "b1e9fc174e4fcc6c0aba3ff29eb6d96ee9e240057f76940a8a1d6009ac0a4267",
+ "status": "THU_NGHIEM_CHUA_DUYET",
+ "loai_file": "Win32",
+ "nguon": {
+  "hf_repo": "joyce8/EMBER2024-benchmark-models",
+  "hf_revision": "e5b945dd90e1a1a1ec0cc07b3a17b52e9ba2d0c2",
+  "url": "https://huggingface.co/joyce8/EMBER2024-benchmark-models/resolve/e5b945dd90e1a1a1ec0cc07b3a17b52e9ba2d0c2/EMBER2024_Win32.model",
+  "license": "apache-2.0",
+  "tac_gia": "Joyce et al., EMBER2024 (KDD 2025), arXiv 2506.05074",
+  "thrember_commit": null,
+  "ghi_chu_thrember": "Kho HF không ghi commit thrember dùng để train; cần ghim khi chạy trên VM"
+ },
+ "dinh_dang": "LightGBM text (tree version=v4), objective=binary, 2568 đặc trưng, 500 cây",
+ "so_lieu_tac_gia_ember2024": {
+  "nguon": "arXiv 2506.05074 Table 5 và Table 6",
+  "roc_auc_test": 0.9984,
+  "pr_auc_test": 0.9986,
+  "roc_auc_challenge": 0.9689,
+  "pr_auc_challenge": 0.6646,
+  "n_train_bai_bao": 1560000,
+  "n_test_bai_bao": 360000
+ },
+ "luu_y": "Mô hình của tác giả EMBER2024, dùng trên nhánh thử nghiệm để so sánh với mô hình tự train. Số liệu chỉ phản ánh EMBER2024. Không phải chất lượng phát hiện của DACN; ngưỡng cho DACN phải đo trên tệp lành tính của VM."
+}

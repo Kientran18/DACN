@@ -3,7 +3,7 @@
 - Chỉ chấm ảnh tiến trình (Silver Event 1) nằm trong `allowed_dirs` của scorer; ngoài phạm vi thì không chấm.
 - Chấm byte HIỆN TẠI trên đĩa: nếu Silver có file_sha256 mà khác hash hiện tại -> INSUFFICIENT_TELEMETRY
   (HASH_MISMATCH_CURRENT_BYTES), không gán điểm của tệp khác cho sự kiện cũ.
-- Không chấm được (thiếu lightgbm/thrember, không phải PE, chưa có mô hình Win32...) -> INSUFFICIENT_TELEMETRY + reason.
+- Không chấm được (thiếu lightgbm/thrember, không phải PE, thiếu thư mục mô hình...) -> INSUFFICIENT_TELEMETRY + reason.
 - Chỉ góp vào điểm rủi ro; KHÔNG tạo alert, KHÔNG kích hoạt response."""
 from __future__ import annotations
 
@@ -14,7 +14,10 @@ from .signals import INSUFFICIENT, SCORED, MLSignalStore
 from .static_scorer import SCORED as SCORER_OK, StaticScorer
 
 DETECTOR = "ML_STATIC"
-SIGNAL_VERSION = "ember2024-draft/thrember-v3-2568"   # khóa idempotent; model_version thật nằm trong explanation
+# Khóa idempotent; model_version thật nằm trong explanation. Nhánh thử nghiệm dùng mô hình TÁC GIẢ EMBER2024
+# (HF joyce8/EMBER2024-benchmark-models @e5b945dd) nên đổi khóa để không lẫn với tín hiệu của mô hình tự train
+# ("ember2024-draft/thrember-v3-2568") trong cùng một _ml_signals.
+SIGNAL_VERSION = "ember2024-author-e5b945dd/thrember-v3-2568"
 
 
 def _inside(path: str, dirs) -> bool:

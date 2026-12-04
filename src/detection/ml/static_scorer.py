@@ -1,7 +1,8 @@
 """Bộ chấm điểm PE tĩnh (NHÁP, chạy theo yêu cầu). Chưa nối vào Detection Engine, chưa lưu kết quả.
 
 - Chỉ đọc tệp trong thư mục cho phép; không thực thi tệp; không pickle.
-- Chọn mô hình theo header PE (không theo phần mở rộng): có CLR -> dotnet; PE32+ -> win64; PE32 -> win32 (chưa có mô hình).
+- Chọn mô hình theo header PE (không theo phần mở rộng): có CLR -> dotnet; PE32+ -> win64; PE32 -> win32.
+  Thiếu thư mục mô hình của loại đó -> NO_MODEL_FOR_KIND.
 - Mọi trường hợp không chấm được -> status INSUFFICIENT_TELEMETRY kèm reason, KHÔNG điền điểm giả.
 - Điểm chỉ để tăng rủi ro, `triggers_response` luôn False. Số EMBER2024 không phải chất lượng phát hiện của DACN.
 - `threshold` mặc định None: chưa có ngưỡng cho DACN (phải đo trên tệp lành tính của VM)."""
@@ -22,7 +23,7 @@ from .loader import LoadedModel, ModelError, load_model
 SCHEMA = "thrember-v3-2568"
 NDIM = 2568
 SCORED, INSUFFICIENT = "SCORED", "INSUFFICIENT_TELEMETRY"
-KIND_TO_DIR = {"dotnet": "dotnet", "win64": "win64"}   # win32 chưa có mô hình
+KIND_TO_DIR = {"dotnet": "dotnet", "win64": "win64", "win32": "win32"}   # thư mục con của models_root
 DEFAULT_MAX_BYTES = 64 * 1024 * 1024                    # giá trị tạm, chưa đo trên VM
 
 
@@ -134,7 +135,7 @@ class StaticScorer:
         kind = classify_pe(data)
         if kind is None:
             return self._insufficient("NOT_PE", path=raw, sha256=sha)
-        if kind not in KIND_TO_DIR:
+        if kind not in KIND_TO_DIR or not (Path(self.cfg.models_root) / KIND_TO_DIR[kind]).is_dir():
             return self._insufficient("NO_MODEL_FOR_KIND", path=raw, sha256=sha, file_kind=kind)
         try:
             model = self._model(kind)

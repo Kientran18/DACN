@@ -1,5 +1,10 @@
 # Mô hình PE tĩnh EMBER2024 (Dot_Net, Win64) — trạng thái NHÁP
 
+> **Nhánh thử nghiệm `research/ember2024-author-models`:** trên nhánh này `models/ember2024/` chứa **mô hình của tác giả EMBER2024**
+> (Win32, Win64, Dot_Net; HF `joyce8/EMBER2024-benchmark-models` @`e5b945dd`, Apache-2.0, xem `models/ember2024/NOTICE.md`)
+> thay cho hai mô hình tự train mô tả bên dưới (mô hình tự train vẫn ở nhánh `claude_implement`). Cách so sánh hai bộ mô hình:
+> [`docs/research/ai/02-ember2024-benchmark-models.md`](../research/ai/02-ember2024-benchmark-models.md). Các mục 1–3 dưới đây mô tả mô hình TỰ TRAIN.
+
 > **Trạng thái:** `DRAFT_CHUA_DUYET`. Chưa được Cyber hoặc Data duyệt; chưa nối vào Detection Engine; không kích hoạt response.
 > Số liệu bên dưới **chỉ phản ánh dữ liệu EMBER2024**, **không phải chất lượng phát hiện của DACN**.
 
