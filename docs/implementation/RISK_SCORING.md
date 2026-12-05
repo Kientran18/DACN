@@ -26,6 +26,7 @@ Ngoài phạm vi: tự tạo alert hay incident, tự response, chấm theo ngư
 | `IOC` | `alerts` có `detection_source = IOC` hoặc rule `type: ioc` (DET-101) | `severity_points[severity]` |
 | `STATIC` | `alerts` của `DACN-STATIC-001` (static analysis issue #40) | `severity_points[severity]` |
 | `EXTERNAL_AV` | `alerts` có `detection_source` bắt đầu bằng `EXTERNAL_` (Defender `DACN-DET-201`/`202`; từ cấu hình v2, 2026-11-28). Không có `process_guid` nên chỉ vào chủ thể host. Không phải ML: được tính vào thưởng đa dạng | `severity_points[severity]` |
+| `SIGMA` | `alerts` có `detection_source = SIGMA` hoặc rule `type: sigma` (từ cấu hình v3, 2026-11-28; rule Sigma tắt mặc định). Trọng số 1.0, trần 40. Khi cộng thưởng đa dạng, SIGMA và RULE tính là một cơ chế (`DIVERSITY_GROUP`, `src/risk/config.py`) | `severity_points[severity]` |
 | `ML_STATIC` | `_ml_signals` do `static_signal.py` (EMBER2024 nháp) ghi | `score × ml_max_points.ML_STATIC` |
 | `ML_BEHAVIOR` | `_ml_signals` do `behavior.py` (độ hiếm hành vi) ghi | `score × ml_max_points.ML_BEHAVIOR` |
 
@@ -64,6 +65,7 @@ Tệp `config/risk-scoring.yaml`:
 - Kiểm tra chặt: từ chối khóa thừa hoặc thiếu, trọng số âm, ngưỡng không tăng dần (mã `RISK-CFG`).
 - Mọi kết quả kèm `config.version` và `config.sha256` (sha256 của tệp), nên truy được kết quả nào tính bằng cấu hình nào.
 - v2 (2026-11-28): thêm `EXTERNAL_AV` với trọng số 1.0 và trần 60 (bằng `RULE`), theo D7 của `docs/architecture/w8/telemetry-defender-powershell-proposal.md`; giá trị 1.0/60 được người dùng duyệt thay Cyber ngày 2026-11-28 (mục 12.16), vẫn chưa hiệu chỉnh. Tệp cấu hình thiếu khóa `EXTERNAL_AV` bị loader từ chối.
+- v3 (2026-11-28): thêm `SIGMA` với trọng số 1.0 và trần 40 (thấp hơn RULE vì chưa hiệu chỉnh cho DACN); không cộng thưởng đa dạng cùng RULE; người dùng duyệt (`docs/implementation/SIGMA_RULES.md`). Dòng này bổ sung ngày 2026-12-04 cho khớp `config/risk-scoring.yaml`.
 - Đổi giá trị: sửa tệp, tăng `version`, thêm dòng `changelog` (ngày, lý do), chạy `python -m pytest -q tests/risk` rồi khởi động lại core/API. Đây là quy trình kiểm soát thay đổi theo NIST SP 800-128 (xem [NIST_MAPPING.md](NIST_MAPPING.md)).
 
 ## 5. Lưu trữ và luồng

@@ -5,7 +5,7 @@
 ## 1. Phạm vi và môi trường
 
 - Môi trường duy nhất đã chạy: **Linux container**, Python 3.13, pytest 9.2, DuckDB 2.0, FastAPI 0.162, dữ liệu **synthetic/giả lập**. Phiên bản chính xác ở đầu báo cáo sinh tự động.
-- **Windows 10 VM: chưa chạy bất kỳ test nào.**
+- Windows 10 VM: đã chạy bộ pytest và một số bước nghiệm thu thủ công từ 2026-11-23 (xem mục "Kết quả trên Windows" bên dưới và bổ sung 2026-12-04). Dòng "chưa chạy bất kỳ test nào" trước đây đã cũ.
 
 ## 2. Kết quả
 
@@ -16,6 +16,8 @@
 | Hai lỗi baseline của PH1 | Đã sửa và chạy lại (`C-002`; entropy test dùng giá trị đã biết) |
 
 **Bổ sung 2026-11-25 (điểm rủi ro tổng hợp và tín hiệu ML):** `python -m pytest -q` → **489 pass, 1 skipped, 0 fail** (Linux, Python 3.13, có `lightgbm`, 2026-11-25 ~09:46 UTC). Số test tăng 61 so với 428: `tests/risk/` (25), `tests/api/test_risk_api.py` (10), `tests/detection/test_ml_signals.py` (8), `test_behavior_rarity.py` (9), `test_ml_runner.py` (9). Kiểm tra Playwright `tests/dashboard/ui_check.js` có thêm các mục cho cột và trang rủi ro. Chưa đo lại khi không có `lightgbm`. `run_acceptance.py` chưa chạy lại; danh mục AT chưa có mục cho điểm rủi ro hay ML. `ruff check --select F` báo 3 lỗi **có từ trước** (`tests/static_analysis/test_workflow.py` và hai notebook trong `scripts/ml/kaggle/`), không thuộc thay đổi này. Kết quả chỉ trên dữ liệu synthetic; **không chứng minh** chất lượng phát hiện, hiệu chỉnh trọng số hay hoạt động trên Windows.
+
+**Bổ sung 2026-12-04 (số mới nhất, thay cho các số ở trên khi trích dẫn):** `python -m pytest -q` → **790 pass, 2 skipped, 0 fail** (Linux, Python 3.13.18, **không có** `lightgbm`, commit `d113579`, chạy 2026-12-04 13:58–14:02 UTC, 3 phút 45 giây). Lịch sử sau 2026-11-25 (lấy từ `CLAUDE.md` mục 3.1, cùng điều kiện Linux): 539 pass (2026-11-26, có `lightgbm`, sau cây tiến trình) → 566 → 583 → 599 → 612 → 615 → 633 → 635 → 645 → 650 → 656 → 660 → 669 → 690 → **763 pass, 2 skipped** (2026-11-28, không có `lightgbm`, sau rule Sigma) → 790 (2026-12-04, thêm test của trình demo trong hai commit `826e3c3`, `d113579`). Nghiệm thu mức L (chạy lại 2026-11-28, `ACCEPTANCE_REPORT.md`): **52 AT: 28 PASS, 6 PARTIAL, 0 FAIL, 18 NOT RUN** (AT-44..49 kênh Defender/PowerShell, AT-50..52 rule Sigma). Kết quả trên Windows VM sau 2026-11-24 (mỗi việc một lần, một VM): Atomic Red Team 2026-11-26 (`../acceptance/ATOMIC_RED_TEAM_RESULTS_2026-11-26.md`), kênh Defender/PowerShell 2026-11-28 (`docs/architecture/w8/telemetry-defender-powershell-proposal.md` mục 12.11). Vẫn chỉ là dữ liệu synthetic trên Linux; không chứng minh chất lượng phát hiện hay hiệu năng.
 
 PARTIAL: AT-31 (thiếu kiểm tra loading), AT-32 (thiếu kiểm tra kết quả response trên màn chi tiết), AT-41 (mới kiểm liên kết nội bộ), AT-43 (chưa có detector giả). NOT RUN: các AT mức W (AT-03/04/05/16/25/26/33/34…40).
 

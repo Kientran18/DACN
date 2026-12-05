@@ -34,7 +34,9 @@ Rủi ro tổng hợp (2026-11-25, **chỉ đọc**, vai trò có quyền `read`
 
 Điểm rủi ro theo nút do dashboard lấy từ `/risk/subjects` và `/risk/process` (không tính thêm ở endpoint điều tra). raw_xml vẫn chỉ xem qua `/alerts/{id}/evidence?include_raw=true` (analyst trở lên, có audit).
 
-`openapi.json` được sinh lại ngày 2026-11-26 (thêm `/investigation/*`); trước đó ngày 2026-11-25 (thêm `/static/*`).
+Bổ sung 2026-11-28 (ghi vào README ngày 2026-12-04): `GET /alerts?source=DACN|DEFENDER|SIGMA` (lọc nguồn phát hiện); `GET /alerts/{id}/script` (script PowerShell 4104 **đã che** chuỗi giống bí mật; `reveal=true` cần quyền `raw` và ghi audit `SCRIPT_RAW_VIEW`); `GET /alerts/{id}/process-links` (nối sự kiện Defender/4104 với tiến trình Sysmon bằng **suy luận**, nhãn `UNIQUE`/`AMBIGUOUS`/`NONE`/`NOT_APPLICABLE`, không ghi vào alert); `GET /sigma/rules` (rule Sigma đã nạp và rule bị loại kèm mã `SIG-E*`), `GET /sigma/rules/{rule_id}` (một rule đã nạp kèm văn bản Sigma gốc). Thiết kế: `docs/architecture/w8/telemetry-defender-powershell-proposal.md`, `docs/implementation/SIGMA_RULES.md`.
+
+`openapi.json` được sinh lại ngày 2026-12-04 bằng `src/api/export_openapi.py` (thêm 4 đường dẫn: `/alerts/{alert_id}/script`, `/alerts/{alert_id}/process-links`, `/sigma/rules`, `/sigma/rules/{rule_id}`; không bớt đường dẫn nào); trước đó ngày 2026-11-26 (thêm `/investigation/*`) và 2026-11-25 (thêm `/static/*`).
 
 `POST /response/actions` nhận `action_type` ∈ `TERMINATE_PROCESS`, `QUARANTINE_FILE`, `RESTORE_FILE`, `ADD_WHITELIST`, `REMOVE_WHITELIST` (khớp `ACTION_TYPES` của policy); policy vẫn kiểm mục tiêu ngay khi yêu cầu (`422 E-POLICY`).
 

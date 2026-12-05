@@ -32,7 +32,8 @@
 
 ```
 ┌─────────────────────────── Windows 10/11 VM (lab, snapshot sạch) ───────────────────────────┐
-│ Sysmon ─► Event Log (Microsoft-Windows-Sysmon/Operational)                                    │
+│ Sysmon ─► Event Log (Sysmon/Operational; Defender/Operational và PowerShell/Operational 4104: │
+│           tùy chọn, tắt mặc định, bổ sung 2026-11-28)                                         │
 │                       │ đọc (pywin32)                                                         │
 │                ┌──────▼───────┐   sealed JSONL + manifest    ┌────────────────────────────┐  │
 │                │ edr-agent    │ ───────────────────────────► │ edr-core (một tiến trình)   │  │
@@ -52,8 +53,8 @@
 
 | Tiến trình | Chạy ở | Quyền | Trách nhiệm |
 |---|---|---|---|
-| `edr-agent` | Windows (bắt buộc) | Đọc Event Log (thường cần Administrator hoặc nhóm Event Log Readers); ghi `data\bronze` | Thu thập, đóng gói `bronze-event/1.0`, bookmark, seal segment, heartbeat |
-| `edr-core` | Windows trong MVP; chạy được trên Linux khi test | Người dùng thường; đọc Bronze, ghi Silver | Nạp, kiểm tra, lưu; phát hiện; alert; API; dashboard |
+| `edr-agent` | Windows (bắt buộc) | Đọc Event Log (thường cần Administrator hoặc nhóm Event Log Readers); ghi `data\bronze` | Thu thập, đóng gói `bronze-event/1.0` (Sysmon) và `bronze-event/1.1` (Defender, PowerShell; đề xuất), mỗi kênh một reader, checkpoint và segment riêng, trạng thái `degraded`; bookmark, seal segment, heartbeat |
+| `edr-core` | Windows trong MVP; chạy được trên Linux khi test | Người dùng thường; đọc Bronze, ghi Silver | Nạp (theo lô, ngân sách 20 s mỗi vòng), kiểm tra, lưu; phát hiện (rule, `source_events`, `scriptblock`, Sigma tùy chọn); alert; tín hiệu ML tùy chọn; điểm rủi ro tính khi truy vấn; API; dashboard |
 | `edr-responder` | Windows | Tối thiểu cho hành động được bật (mặc định dry-run) | Kéo hành động đã duyệt, xác minh mục tiêu, thực thi hoặc dry-run, báo kết quả |
 | `edr_ctl` | Bất kỳ | Người dùng | Khởi động/dừng/trạng thái 3 tiến trình, không cài service |
 
@@ -64,9 +65,10 @@
 | Luồng | Cơ chế | Hợp đồng |
 |---|---|---|
 | Sysmon → Agent | Event Log (pywin32) | XML nguyên bản |
-| Agent → Core | **Tệp**: segment `.jsonl` đã seal + `.manifest.json` (sha256, số bản ghi) | `bronze-event/1.0` (JSON Schema hiện có) |
-| Core nội bộ | Hàm Python | Adapter → validator → Silver (DDL v1.1 → v1.2 đề xuất) |
-| Detection → Alert | Hàm Python | `DetectionResult` → alert (hợp đồng cần duyệt) |
+| Agent → Core | **Tệp**: segment `.jsonl` đã seal + `.manifest.json` (sha256, số bản ghi) | `bronze-event/1.0` (Sysmon); `bronze-event/1.1` (Defender, PowerShell; đề xuất, 2026-11-28) |
+| Core nội bộ | Hàm Python | Adapter → validator → Silver (DDL v1.1 → v1.2 đề xuất; v1.3 đề xuất cho Defender/PowerShell, validator riêng `validator_windows_channels.py`) |
+| Detection → Alert | Hàm Python, qua `_detection_outbox` (kết quả, alert, ack cùng transaction) | `DetectionResult` → alert (hợp đồng cần duyệt) |
+| ML → Rủi ro | Bảng nội bộ `_ml_signals` (không thuộc DDL); điểm rủi ro tính khi truy vấn, không lưu | Không tạo alert, không gọi response |
 | Core ↔ Responder | HTTP localhost, Bearer token, Responder **kéo** | `ResponseAction` |
 | Core ↔ Trình duyệt | HTTP localhost, token | API REST JSON |
 | Agent/Responder → Core (sức khỏe) | `health.json` đọc bởi Core | Trường heartbeat |
@@ -171,7 +173,9 @@ tests/         common/ agent/ pipeline/ detection/ alerts/ response/ api/ dashbo
 | Dữ liệu nhạy cảm | Lộ user/path/command line | Fixture đã khử định danh; raw XML chỉ cho vai trò được phép và có audit |
 | Giới hạn | Agent user-space dựa Sysmon | Không tuyên bố tamper-resistant; ghi trong báo cáo |
 
-## 13. Trạng thái triển khai (cập nhật PH12, 2026-11-08)
+## 13. Trạng thái triển khai (cập nhật PH12, 2026-11-08; bổ sung 2026-12-04)
+
+Bổ sung 2026-12-04 (bản nháp): thêm các dòng cho phần làm từ 2026-11-24 đến 2026-11-28 và sửa cột Tested (W) theo các lần chạy trên một Windows 10 VM (mỗi việc một lần). Nguồn: `CLAUDE.md` mục 3.1, `docs/implementation/acceptance/ATOMIC_RED_TEAM_RESULTS_2026-11-26.md`, `docs/architecture/w8/telemetry-defender-powershell-proposal.md` mục 12.11.
 
 Bổ sung #40 ngày 17/11/2026: `src/static_analysis/` có bounded file observation, local knowledge revision/rollback, literal pattern store, exact-hash whitelist và candidate review/API. `src/detection/engine.py`/Core có durable outbox + ack, host watermark/lateness. Thiết kế/schema/test evidence mới ở [hồ sơ #40](../research/software/w7/03-issue-40-handoff-and-review.md); bảng dưới là baseline PH12, không bao gồm cập nhật này. Static signature provider vẫn UNAVAILABLE; chưa có nghiệm thu Windows VM/Data/Cyber.
 
@@ -181,7 +185,7 @@ Nhãn: **Implemented** = có code; **Tested (L)** = có test tự động trên 
 |---|---|---|---|---|---|
 | Collector PoC file mode, Bronze contract, adapter, validator | `poc/sysmon-collector/`, `src/pipeline/validator_poc.py` | Có | Có | Không | Hợp đồng chưa được phê duyệt chéo |
 | Agent: nguồn giả/tệp, Bronze sealed + manifest, checkpoint, recover | `src/agent/` | Có | Có | Không | At-least-once; trùng được Silver dedup |
-| Agent đọc Event Log thật (`EventLogSource`) | `src/agent/sources/eventlog.py` | Có | Chỉ lớp `_Api` giả | **Không (UNKNOWN)** | Cần pywin32 + quyền đọc channel |
+| Agent đọc Event Log thật (`EventLogSource`) | `src/agent/sources/eventlog.py` | Có | Chỉ lớp `_Api` giả | **Một lần** (2026-11-24: 9.099 sự kiện Sysmon, không lỗi) | Cần pywin32 + quyền đọc channel; chưa đo mất/trùng sự kiện |
 | Silver DuckDB, replay, quarantine, lineage | `src/pipeline/` | Có | Có | Không | Dùng DDL v1.1 + **đề xuất v1.2 chưa được duyệt** |
 | Detection Engine, 6 rule bật + 2 rule blocked, IOC/allowlist, correlation | `src/detection/` | Có | Có (fixture) | Không | Tất cả rule `synthetic_only`; DET-010 cửa sổ chưa hiệu chỉnh |
 | Alert/Incident, audit hash-chain, evidence resolver, timeline, process tree | `src/alerts/` | Có | Có | Không | Audit phát hiện chứ không ngăn sửa |
@@ -193,6 +197,11 @@ Nhãn: **Implemented** = có code; **Tested (L)** = có test tự động trên 
 | Gold/Feature | — | Không | — | — | **Designed/Future** |
 | Tín hiệu ML (ML_STATIC bọc EMBER2024 nháp, ML_BEHAVIOR độ hiếm) — bổ sung 2026-11-25 | `src/detection/ml/` | Có | Có (synthetic, extractor/predictor giả) | Không | Tắt mặc định; không có số liệu chất lượng của DACN; `thrember` thật chưa chạy |
 | Điểm rủi ro tổng hợp — bổ sung 2026-11-25 | `src/risk/`, `config/risk-scoring.yaml`, `/risk/*`, tab Rủi ro | Có | Có (pytest + Playwright) | Không | Heuristic chưa hiệu chỉnh; không kích hoạt response |
+| Agent đa kênh Defender/PowerShell, `bronze-event/1.1`, Silver v1.3 — bổ sung 2026-11-28 | `src/agent/multichannel.py`, `src/pipeline/validator_windows_channels.py` | Có | Có | **Một lần** (2026-11-28, ba kênh, ledger cân bằng) | Tắt mặc định; contract và DDL là đề xuất |
+| Rule Defender DET-201/202, PowerShell DET-203/204, che bí mật script — bổ sung 2026-11-28 | `src/detection/rules/`, `src/detection/scriptblock.py`, `src/common/redact.py` | Có | Có | **Một lần** (DET-201 với EICAR; DET-203/204 với chuỗi thử) | DET-202 v3 chưa chạy lại trên VM; che bí mật là heuristic |
+| Nối Defender/4104 với tiến trình (suy luận) — bổ sung 2026-11-28 | `src/alerts/process_link.py` | Có | Có | **Một lần** (548/554 `UNIQUE`) | Không ghi vào alert |
+| Cây tiến trình và API điều tra — bổ sung 2026-11-26 | `src/alerts/process_view.py`, `/investigation/*`, `#/tree` | Có | Có (pytest + Playwright) | Một phần | Chưa có báo cáo đầy đủ trên VM |
+| Rule Sigma (tập con, 28 rule ghim) — bổ sung 2026-11-28 | `src/detection/sigma/`, `config/sigma-rules.yaml` | Có | Có | Không | Tắt mặc định |
 | Dịch vụ Windows, watchdog, cập nhật có chữ ký, retention xóa thật (chỉ có dry-run: `src/pipeline/retention.py`) | — | Không | — | — | Future |
 
-Kết luận: chuỗi Telemetry → Pipeline → Detection → Alert → Investigation → Safe Response → Dashboard **chạy thông trên Linux với dữ liệu synthetic**. Chưa được chứng minh trên Windows 10 VM; điều kiện nghiệm thu MVP ([EDR_ACCEPTANCE_MATRIX.md](EDR_ACCEPTANCE_MATRIX.md)) chưa đạt.
+Kết luận: chuỗi Telemetry → Pipeline → Detection → Alert → Investigation → Safe Response → Dashboard **chạy thông trên Linux với dữ liệu synthetic**. Trên một Windows 10 VM, phần Telemetry → Pipeline → Detection → Alert → Investigation đã được quan sát **một lần** cho một số rule (2026-11-24 đến 2026-11-28); response `execute`, DET-010, Sigma, điểm rủi ro và ML chưa chạy trên VM. Điều kiện nghiệm thu MVP ([EDR_ACCEPTANCE_MATRIX.md](EDR_ACCEPTANCE_MATRIX.md)) chưa đạt.
