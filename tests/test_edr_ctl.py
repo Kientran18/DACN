@@ -20,7 +20,7 @@ FAKE = textwrap.dedent("""
 
 @pytest.fixture
 def ctl(tmp_path):
-    script = tmp_path / "fake.py"; script.write_text(FAKE)
+    script = tmp_path / "fake.py"; script.write_text(FAKE, encoding="utf-8")
     run = tmp_path / "run"
     cmds = {n: [sys.executable, str(script), str(run / f"{n}.stop"), f"-m {n}"] for n in ("core", "agent", "responder")}
     markers = {"core": "-m core", "agent": "-m agent", "responder": "-m responder"}
@@ -61,7 +61,7 @@ def test_start_twice_does_not_duplicate_and_repeat_cycles_leave_no_orphans(ctl):
 
 def test_stop_when_nothing_running_and_stale_pidfile(ctl):
     assert set(ctl.stop(timeout=1).values()) == {"not-running"}
-    ctl.pidfile("core").write_text("999999")
+    ctl.pidfile("core").write_text("999999", encoding="utf-8")
     assert ctl.state("core") == "stale-pidfile"
     assert ctl.stop(timeout=1, only=["core"])["core"] == "cleaned-stale-pidfile"
     assert not ctl.pidfile("core").exists()
@@ -71,7 +71,7 @@ def test_stop_when_nothing_running_and_stale_pidfile(ctl):
 def test_pid_reuse_is_not_killed(ctl, tmp_path):
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     try:
-        ctl.pidfile("core").write_text(str(other.pid))
+        ctl.pidfile("core").write_text(str(other.pid), encoding="utf-8")
         res = ctl.stop(timeout=1, only=["core"])
         assert res["core"] == "pid-reused-not-killed" and pid_alive(other.pid)
     finally:

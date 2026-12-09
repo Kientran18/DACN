@@ -19,14 +19,14 @@ def ids(tmp_path):
     out = []
     for s in sorted((tmp_path / "b").glob("*.jsonl")):
         assert verify_segment(s) == []
-        out += [json.loads(l)["event_id"] for l in s.read_text().splitlines()]
+        out += [json.loads(l)["event_id"] for l in s.read_text(encoding="utf-8").splitlines()]
     return out
 
 
 def test_full_run_writes_all_and_health(tmp_path):
     r = mk(tmp_path, FakeEventSource(XMLS)); r.run()
     assert len(ids(tmp_path)) == 4
-    h = json.loads((tmp_path / "health.json").read_text())
+    h = json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))
     assert h["events_written"] == 4 and h["state"] == "stopped"
 
 
@@ -47,27 +47,27 @@ def test_crash_after_write_before_checkpoint_may_duplicate_not_lose(tmp_path):
 def test_bad_xml_is_counted_and_preserved_not_dropped(tmp_path):
     r = mk(tmp_path, FakeEventSource(["<Event><oops", XMLS[0]])); r.run()
     assert len(ids(tmp_path)) == 1
-    h = json.loads((tmp_path / "health.json").read_text())
+    h = json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))
     assert h["errors_by_code"]["C-001"] == 1
-    assert "<oops" in (tmp_path / "b" / "errors" / "collector_errors.jsonl").read_text()
+    assert "<oops" in (tmp_path / "b" / "errors" / "collector_errors.jsonl").read_text(encoding="utf-8")
 
 
 def test_source_error_recorded_and_data_kept(tmp_path):
     r = mk(tmp_path, FakeEventSource(XMLS, fail_after=2)); r.run()
-    h = json.loads((tmp_path / "health.json").read_text())
+    h = json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))
     assert h["errors_by_code"]["C-006"] == 1 and len(ids(tmp_path)) == 2
 
 
 def test_stop_file_stops_loop(tmp_path):
-    (tmp_path / "STOP").write_text("")
+    (tmp_path / "STOP").write_text("", encoding="utf-8")
     r = mk(tmp_path, FakeEventSource(XMLS), stop_file=tmp_path / "STOP"); r.run()
     assert ids(tmp_path) == []
 
 
 def test_corrupt_checkpoint_reported(tmp_path):
-    (tmp_path / "cp.json").write_text("{bad")
+    (tmp_path / "cp.json").write_text("{bad", encoding="utf-8")
     mk(tmp_path, FakeEventSource(XMLS)).run()
-    h = json.loads((tmp_path / "health.json").read_text())
+    h = json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))
     assert h["errors_by_code"]["C-005"] == 1 and len(ids(tmp_path)) == 4
 
 
@@ -77,17 +77,17 @@ def test_health_last_seal_at_is_the_real_seal_time(tmp_path):
     r = mk(tmp_path, FakeEventSource(XMLS))
     r.run(final=False)
     last = sorted((tmp_path / "b").glob("*.jsonl"))[-1]
-    sealed_at = json.loads(last.with_suffix(".manifest.json").read_text())["sealed_at"]
-    assert json.loads((tmp_path / "health.json").read_text())["last_seal_at"] == sealed_at
+    sealed_at = json.loads(last.with_suffix(".manifest.json").read_text(encoding="utf-8"))["sealed_at"]
+    assert json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))["last_seal_at"] == sealed_at
     time.sleep(0.01)
     r.run(final=False)            # không có sự kiện mới -> không seal gì -> giá trị giữ nguyên
-    assert json.loads((tmp_path / "health.json").read_text())["last_seal_at"] == sealed_at
+    assert json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))["last_seal_at"] == sealed_at
 
 
 def test_health_last_seal_at_none_before_any_seal(tmp_path):
     r = mk(tmp_path, FakeEventSource([]))
     r.run()
-    assert json.loads((tmp_path / "health.json").read_text())["last_seal_at"] is None
+    assert json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))["last_seal_at"] is None
 
 
 class _FailingWriter(BronzeWriter):
@@ -109,7 +109,7 @@ class _FailingWriter(BronzeWriter):
 
 
 def _health(tmp_path):
-    return json.loads((tmp_path / "health.json").read_text())
+    return json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))
 
 
 def test_disk_write_failure_is_c004_stops_without_losing_events(tmp_path):
@@ -120,7 +120,7 @@ def test_disk_write_failure_is_c004_stops_without_losing_events(tmp_path):
     r.run(final=False)                                            # không được ném
     h = _health(tmp_path)
     assert h["state"] == "error" and h["errors_by_code"].get("C-004") == 1 and r.failed is True
-    assert json.loads((tmp_path / "cp.json").read_text())["bookmark"] == "1"       # chỉ 2 bản ghi đầu đã bền
+    assert json.loads((tmp_path / "cp.json").read_text(encoding="utf-8"))["bookmark"] == "1"       # chỉ 2 bản ghi đầu đã bền
     mk(tmp_path, FakeEventSource(XMLS)).run()                      # đĩa ổn lại: tiếp tục từ checkpoint
     assert len(set(ids(tmp_path))) == 4                            # không mất sự kiện nào
 
@@ -142,7 +142,7 @@ def test_undecodable_xml_file_is_c003_not_a_crash(tmp_path):
     r = mk(tmp_path, FileEventSource(bad))
     r.run()
     assert _health(tmp_path)["errors_by_code"] == {"C-003": 1} and r.failed is False
-    line = json.loads((tmp_path / "b" / "errors" / "collector_errors.jsonl").read_text().splitlines()[0])
+    line = json.loads((tmp_path / "b" / "errors" / "collector_errors.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert line["code"] == "C-003" and line["raw_xml"] is None        # có dấu vết, không bịa nội dung
 
 

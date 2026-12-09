@@ -36,7 +36,7 @@ def run_agent(home: Path, xmls, **src_kw):
 
 def make_core(home: Path, db="silver.duckdb"):
     (home / "ioc").mkdir(exist_ok=True)
-    (home / "ioc" / "ioc.yaml").write_text(yaml.safe_dump({"version": "e2e", "ioc_hashes": [{"sha256": sx.IOC_SHA, "source": "e2e-synthetic"}]}))
+    (home / "ioc" / "ioc.yaml").write_text(yaml.safe_dump({"version": "e2e", "ioc_hashes": [{"sha256": sx.IOC_SHA, "source": "e2e-synthetic"}]}), encoding="utf-8")
     st = SilverStore(home / db)
     return st, CoreService(st, home / "bronze", home / "metrics.jsonl", load_rules(), home / "ioc" / "ioc.yaml")
 
@@ -60,7 +60,7 @@ def test_full_chain_each_interface(tmp_path):
     run_agent(tmp_path, xmls)
     segs = list_sealed(tmp_path / "bronze")
     assert len(segs) >= 3 and all(verify_segment(s) == [] for s in segs)
-    assert sum(json.loads((s.with_suffix(".manifest.json")).read_text())["record_count"] for s in segs) == len(xmls)
+    assert sum(json.loads((s.with_suffix(".manifest.json")).read_text(encoding="utf-8"))["record_count"] for s in segs) == len(xmls)
     # 2. Bronze -> Silver -> detection -> alert
     st, svc = make_core(tmp_path)
     m = svc.cycle()

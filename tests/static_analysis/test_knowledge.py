@@ -24,7 +24,7 @@ def test_activate_revision_conflict_invalid_update_and_rollback(tmp_path, bundle
     two = store.activate(two_bundle, expected_revision=one, actor="r", reason="upgrade")
     store.rollback(one, expected_revision=two, actor="r", reason="revert")
     assert store.snapshot() == (one, bundle)
-    assert (tmp_path / "current.json").read_text().count("ROLLBACK") == 1
+    assert (tmp_path / "current.json").read_text(encoding="utf-8").count("ROLLBACK") == 1
 
 
 @pytest.mark.parametrize("field,value", [("sha256", "bad"), ("expires_at", "tomorrow"), ("source", "")])

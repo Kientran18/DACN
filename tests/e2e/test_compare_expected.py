@@ -52,7 +52,7 @@ def build(tmp_path, skip=()):
         st._insert(t, row)
     st.close()
     ioc = tmp_path / "ioc.yaml"
-    ioc.write_text(yaml.safe_dump({"version": "t", "ioc_hashes": [{"sha256": IOC_SHA, "source": "lab-test"}]}))
+    ioc.write_text(yaml.safe_dump({"version": "t", "ioc_hashes": [{"sha256": IOC_SHA, "source": "lab-test"}]}), encoding="utf-8")
     return tmp_path / "s.duckdb", ioc
 
 

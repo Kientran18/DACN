@@ -44,7 +44,7 @@ def records(tmp_path):
     out = {}
     for s in sorted((tmp_path / "home" / "bronze").glob("seg-*.jsonl")):
         assert verify_segment(s) == []
-        m = json.loads(s.with_suffix(".manifest.json").read_text())
+        m = json.loads(s.with_suffix(".manifest.json").read_text(encoding="utf-8"))
         recs = [json.loads(l) for l in s.read_text(encoding="utf-8").splitlines()]
         assert len({r["channel"] for r in recs}) == 1          # mỗi segment một kênh
         out.setdefault(recs[0]["channel"], []).append((s.name, m, recs))
@@ -79,7 +79,7 @@ def test_each_channel_has_own_segments_checkpoint_and_source(tmp_path):
     assert cps == ["checkpoint_live_microsoft_windows_powershell_operational.json",
                    "checkpoint_live_microsoft_windows_sysmon_operational.json",
                    "checkpoint_live_microsoft_windows_windows_defender_operational.json"]
-    h = json.loads((tmp_path / "home" / "agent" / "health.json").read_text())
+    h = json.loads((tmp_path / "home" / "agent" / "health.json").read_text(encoding="utf-8"))
     assert h["state"] == "stopped" and h["events_written"] == len(SYSMON) + 3
     assert set(h["channels"]) == {wc.SYSMON_CHANNEL, wc.DEFENDER_CHANNEL, wc.POWERSHELL_CHANNEL}
     assert {"heartbeat", "last_event_at", "last_seal_at", "errors_by_code"} <= set(h)    # khóa cũ còn nguyên
@@ -89,7 +89,7 @@ def test_denied_channel_does_not_block_others_and_health_is_degraded(tmp_path):
     a, _ = mk(tmp_path, {wc.SYSMON_CHANNEL: FakeEventSource(SYSMON), wc.DEFENDER_CHANNEL: Denied()})
     a.run_round(final=False)
     assert len(records(tmp_path)[wc.SYSMON_CHANNEL][0][2]) == len(SYSMON)
-    h = json.loads((tmp_path / "home" / "agent" / "health.json").read_text())
+    h = json.loads((tmp_path / "home" / "agent" / "health.json").read_text(encoding="utf-8"))
     assert h["state"] == "degraded" and h["channels"][wc.DEFENDER_CHANNEL]["state"] == "error"
     assert h["channels"][wc.DEFENDER_CHANNEL]["errors_by_code"] == {"C-006": 1}
     assert h["channels"][wc.SYSMON_CHANNEL]["state"] == "idle"
@@ -99,7 +99,7 @@ def test_denied_channel_does_not_block_others_and_health_is_degraded(tmp_path):
 def test_all_channels_denied_is_error(tmp_path):
     a, _ = mk(tmp_path, {wc.SYSMON_CHANNEL: Denied(), wc.POWERSHELL_CHANNEL: Denied()})
     a.run_round()
-    assert json.loads((tmp_path / "home" / "agent" / "health.json").read_text())["state"] == "error"
+    assert json.loads((tmp_path / "home" / "agent" / "health.json").read_text(encoding="utf-8"))["state"] == "error"
 
 
 def test_round_robin_limit_resumes_from_checkpoint_without_loss(tmp_path):
@@ -197,5 +197,5 @@ def test_writer_manifest_records_mixed_versions(tmp_path):
     w = BronzeWriter(tmp_path / "b")
     for x in (SYSMON[0], PS):
         w.append(bc.build_bronze_record(x, mode="file"))
-    m = json.loads(w.seal().with_suffix(".manifest.json").read_text())
+    m = json.loads(w.seal().with_suffix(".manifest.json").read_text(encoding="utf-8"))
     assert m["schema_version"] == "mixed" and m["schema_versions"] == ["bronze-event/1.0", "bronze-event/1.1"]

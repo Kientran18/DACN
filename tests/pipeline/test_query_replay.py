@@ -31,7 +31,7 @@ def test_replay_rebuilds_same_event_ids(tmp_path):
 
 def test_replay_refuses_existing_target(tmp_path):
     import pytest
-    build(tmp_path / "b"); (tmp_path / "x.duckdb").write_text("")
+    build(tmp_path / "b"); (tmp_path / "x.duckdb").write_text("", encoding="utf-8")
     with pytest.raises(FileExistsError):
         replay(tmp_path / "b", tmp_path / "x.duckdb")
 
@@ -60,7 +60,7 @@ def test_worker_ingests_new_segments_once_and_writes_metrics(tmp_path):
     build(tmp_path / "b")
     w = IngestWorker(tmp_path / "b", SilverStore(tmp_path / "s.duckdb"), tmp_path / "metrics.jsonl")
     w.run_once(); w.run_once()
-    lines = [json.loads(l) for l in (tmp_path / "metrics.jsonl").read_text().splitlines()]
+    lines = [json.loads(l) for l in (tmp_path / "metrics.jsonl").read_text(encoding="utf-8").splitlines()]
     assert lines[0]["segments_ingested"] == 1 and lines[0]["records_inserted"] == 4
     assert lines[1]["segments_ingested"] == 0
 

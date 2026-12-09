@@ -55,7 +55,7 @@ def test_execute_needs_both_locks(tmp_path):
 
 
 def test_invalid_policy_rejected(tmp_path):
-    bad = tmp_path / "p.yaml"; bad.write_text("mode: yolo\n")
+    bad = tmp_path / "p.yaml"; bad.write_text("mode: yolo\n", encoding="utf-8")
     with pytest.raises(PolicyError):
         load_policy(bad, env={})
     bad.write_text(POLICY_YAML.read_text(encoding="utf-8").replace("%TEMP%", "%NOPE%"), encoding="utf-8")
@@ -210,7 +210,7 @@ def test_quarantine_moves_file_records_hash_and_restore_matches(env):
     assert res["status"] == "DONE" and not f.exists()
     q = Path(res["result"]["quarantined_to"])
     assert q.exists() and res["result"]["sha256"] == sha
-    meta = json.loads(Path(str(q) + ".json").read_text())
+    meta = json.loads(Path(str(q) + ".json").read_text(encoding="utf-8"))
     assert meta["original_path"] == str(f) and meta["sha256"] == sha
     # restore
     rb = res["rollback"]

@@ -263,7 +263,7 @@ def test_oversized_body_rejected_and_errors_do_not_leak(ctx):
 def test_tokens_stored_hashed_and_cli_helper(tmp_path):
     p = tmp_path / "t.json"
     token = create_token(p, "analyst", "kien")
-    assert token not in p.read_text() and TokenStore.load(p).lookup(token)["role"] == "analyst"
+    assert token not in p.read_text(encoding="utf-8") and TokenStore.load(p).lookup(token)["role"] == "analyst"
     assert TokenStore.load(p).lookup("sai") is None
     with pytest.raises(ValueError):
         create_token(p, "root", "x")
@@ -273,7 +273,7 @@ def test_openapi_export(tmp_path, ctx):
     from api.export_openapi import export
     out = tmp_path / "openapi.json"
     export(ctx["app"], out)
-    spec = json.loads(out.read_text())
+    spec = json.loads(out.read_text(encoding="utf-8"))
     assert "/alerts/{alert_id}/evidence" in spec["paths"] and spec["info"]["title"]
 
 
@@ -300,7 +300,7 @@ def _write_agent_health(ctx, age_s, state="running"):
     p = ctx["tmp"] / "agent" / "health.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     hb = (datetime.now(timezone.utc) - timedelta(seconds=age_s)).isoformat()
-    p.write_text(json.dumps({"state": state, "heartbeat": hb}))
+    p.write_text(json.dumps({"state": state, "heartbeat": hb}), encoding="utf-8")
 
 
 def test_health_flags_dead_agent_as_stale(ctx):
@@ -360,7 +360,7 @@ def test_responder_does_not_leave_action_stuck_when_finish_fails(ctx):
     ex = Executor(pol, remote, LocalBackend(FakeProcessApi({}), [tmp / "lab"]), DryRunBackend(), own_pid=1)
     with pytest.raises(httpx.HTTPError):
         ex.run(aid)
-    assert status(aid) == "EXECUTING" and json.loads((tmp / "spool" / f"{aid}.json").read_text())["status"] == "DONE"
+    assert status(aid) == "EXECUTING" and json.loads((tmp / "spool" / f"{aid}.json").read_text(encoding="utf-8"))["status"] == "DONE"
     http.fail = False
     assert remote.flush_spool() == 1 and status(aid) == "DONE" and not list((tmp / "spool").glob("*.json"))
 
@@ -393,9 +393,9 @@ def test_token_file_changes_apply_without_restart(tmp_path):
     ts = TokenStore.load(f)
     t2 = create_token(f, "viewer", "v")                    # token mới sau khi core đã chạy
     assert ts.lookup(t2)["actor"] == "v"
-    f.write_text(json.dumps({h: e for h, e in json.loads(f.read_text()).items() if e["actor"] != "v"}))
+    f.write_text(json.dumps({h: e for h, e in json.loads(f.read_text(encoding="utf-8")).items() if e["actor"] != "v"}), encoding="utf-8")
     assert ts.lookup(t2) is None                           # thu hồi bằng cách xóa dòng
-    f.write_text("{bad")                                   # tệp ghi dở: giữ danh sách cũ, không sập
+    f.write_text("{bad", encoding="utf-8")                                   # tệp ghi dở: giữ danh sách cũ, không sập
     assert ts.lookup(t2) is None and any(e["actor"] == "a" for e in ts.entries.values())
 
 
@@ -409,6 +409,6 @@ def test_token_revocation_is_seen_even_when_mtime_is_unchanged(tmp_path):
     t2 = create_token(f, "viewer", "v")
     assert ts.lookup(t2)["actor"] == "v"
     mtime = f.stat().st_mtime_ns
-    f.write_text(json.dumps({h: e for h, e in json.loads(f.read_text()).items() if e["actor"] != "v"}), encoding="utf-8")
+    f.write_text(json.dumps({h: e for h, e in json.loads(f.read_text(encoding="utf-8")).items() if e["actor"] != "v"}), encoding="utf-8")
     os.utime(f, ns=(mtime, mtime))                 # mô phỏng cùng mtime
     assert ts.lookup(t2) is None

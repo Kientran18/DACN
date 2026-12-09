@@ -75,7 +75,7 @@ def _engine_with_hash(tmp_path, sha, ioc):
 def _ioc_file(tmp_path, sha, allow=(), expires=None):
     d = {"version": "test-1", "ioc_hashes": [{"sha256": sha, "source": "test-team", "note": "synthetic", "expires": expires}],
          "allowlist_hashes": list(allow)}
-    p = tmp_path / "ioc.yaml"; p.write_text(yaml.safe_dump(d)); return p
+    p = tmp_path / "ioc.yaml"; p.write_text(yaml.safe_dump(d), encoding="utf-8"); return p
 
 
 def test_ioc_match_and_reason_states_hash_is_not_proof(tmp_path):

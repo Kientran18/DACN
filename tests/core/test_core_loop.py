@@ -32,11 +32,11 @@ def test_real_cycle_with_unreadable_manifest_quarantines_segment_instead_of_rais
     for i, x in enumerate(bc.iter_raw_xml_from_file(SYN)):
         w.append(bc.build_bronze_record(x, mode="file", seq=i))
     seg = w.seal()
-    good = seg.with_suffix(".manifest.json").read_text()
-    seg.with_suffix(".manifest.json").write_text(good[:20])         # manifest ghi dở
+    good = seg.with_suffix(".manifest.json").read_text(encoding="utf-8")
+    seg.with_suffix(".manifest.json").write_text(good[:20], encoding="utf-8")         # manifest ghi dở
     svc = CoreService(SilverStore(tmp_path / "s.duckdb"), bdir, tmp_path / "m.jsonl", rules={})
     assert svc.cycle()["segments_quarantined"] == 1                  # không ném ngoại lệ
-    seg.with_suffix(".manifest.json").write_text(good)               # manifest hoàn chỉnh: vòng sau nạp được
+    seg.with_suffix(".manifest.json").write_text(good, encoding="utf-8")               # manifest hoàn chỉnh: vòng sau nạp được
     m = svc.cycle()
     assert m["segments_ingested"] == 1 and m["records_inserted"] > 0
 

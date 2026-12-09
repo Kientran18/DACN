@@ -32,7 +32,7 @@ def test_reader_rejects_tampered_segment(tmp_path):
 
 
 def test_reader_ignores_part_files(tmp_path):
-    (tmp_path / "a.jsonl.part").write_text("x")
+    (tmp_path / "a.jsonl.part").write_text("x", encoding="utf-8")
     from pipeline.segment_reader import list_sealed
     assert list_sealed(tmp_path) == []
 
@@ -136,5 +136,5 @@ def test_quarantined_segment_is_not_recounted_every_cycle_but_retried_after_repa
     seg.write_bytes(good)                                     # khôi phục
     m = w.run_once()
     assert m["segments_ingested"] == 1 and m["segments_quarantined"] == 0
-    rows = [json.loads(x) for x in (tmp_path / "metrics.jsonl").read_text().splitlines()]
+    rows = [json.loads(x) for x in (tmp_path / "metrics.jsonl").read_text(encoding="utf-8").splitlines()]
     assert sum(r["segments_quarantined"] for r in rows) == 1

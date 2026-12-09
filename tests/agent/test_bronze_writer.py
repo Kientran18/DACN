@@ -19,7 +19,7 @@ def test_seal_writes_manifest_with_correct_hash(tmp_path):
     for r in recs():
         w.append(r)
     seg = w.seal()
-    m = json.loads(seg.with_suffix(".manifest.json").read_text())
+    m = json.loads(seg.with_suffix(".manifest.json").read_text(encoding="utf-8"))
     assert m["record_count"] == 4 and m["schema_version"] == "bronze-event/1.0"
     assert m["sha256"] == hashlib.sha256(seg.read_bytes()).hexdigest()
     assert verify_segment(seg) == []
@@ -46,7 +46,7 @@ def test_rotation_by_record_count(tmp_path):
 
 def test_raw_xml_preserved(tmp_path):
     w = BronzeWriter(tmp_path); r = recs(1)[0]; w.append(r); seg = w.seal()
-    assert json.loads(seg.read_text().splitlines()[0])["raw_xml"] == r["raw_xml"]
+    assert json.loads(seg.read_text(encoding="utf-8").splitlines()[0])["raw_xml"] == r["raw_xml"]
 
 
 def test_recover_truncates_partial_line_and_seals(tmp_path):
@@ -76,7 +76,7 @@ def test_checkpoint_roundtrip_and_corrupt(tmp_path):
     assert c.load() == (None, None)
     c.save("41")
     assert c.load() == ("41", None)
-    (tmp_path / "cp.json").write_text("{bad")
+    (tmp_path / "cp.json").write_text("{bad", encoding="utf-8")
     assert c.load() == (None, "C-005")
 
 
@@ -105,7 +105,7 @@ def test_crash_between_manifest_and_rename_leaves_recoverable_part(tmp_path, mon
 
 def test_unreadable_manifest_is_an_error_code_not_an_exception(tmp_path):
     w = BronzeWriter(tmp_path); w.append(recs(1)[0]); seg = w.seal()
-    seg.with_suffix(".manifest.json").write_text('{"segment": "x", "sha2')   # ghi dở
+    seg.with_suffix(".manifest.json").write_text('{"segment": "x", "sha2', encoding="utf-8")   # ghi dở
     assert verify_segment(seg) == ["V-MANIFEST_UNREADABLE"]
 
 
