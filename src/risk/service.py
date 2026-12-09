@@ -13,7 +13,7 @@ Nguồn:
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Mapping, Optional
 
 from .config import LEVELS, ML_CATEGORIES, RiskConfig
@@ -26,7 +26,14 @@ _EXCLUDED_CANDIDATE = {"ALLOWLISTED": "candidate static đã được duyệt AL
                        "REJECTED": "candidate static đã bị REJECTED khi duyệt"}
 
 
+def _utc(v):
+    """DuckDB trả TIMESTAMPTZ theo TimeZone của phiên (Windows UTC+07:00 → +07:00): đưa về UTC
+    để đầu ra nhất quán với các trường *_utc khác (alerts.store._iso). Giá trị khác giữ nguyên."""
+    return v.astimezone(timezone.utc) if isinstance(v, datetime) and v.tzinfo is not None else v
+
+
 def _iso(v):
+    v = _utc(v)
     return v.isoformat() if hasattr(v, "isoformat") else v
 
 
@@ -43,7 +50,7 @@ class RiskService:
     def _rows(self, sql: str, params=()) -> List[dict]:
         cur = self.con.execute(sql, list(params))
         cols = [c[0] for c in cur.description]
-        return [dict(zip(cols, r)) for r in cur.fetchall()]
+        return [{c: _utc(v) for c, v in zip(cols, r)} for r in cur.fetchall()]
 
     def _alerts(self, hostname=None, guid=None) -> List[dict]:
         sql, p, cond = ("select alert_id, rule_id, rule_version, rule_name, detection_source, severity, status, hostname,"
@@ -88,7 +95,7 @@ class RiskService:
             for eid, host, guid, ts in self.con.execute(
                     f"select event_id, hostname, process_guid, timestamp from {t} where list_contains(?, event_id)",
                     [list(event_ids)]).fetchall():
-                out[eid] = (host, guid, ts)
+                out[eid] = (host, guid, _utc(ts))
         return out
 
     def _gaps(self, hostname) -> List[dict]:
@@ -176,7 +183,7 @@ class RiskService:
         win = timedelta(seconds=self.cfg.data["host_window_seconds"])
         alerts, signals = self._alerts(hostname), self._signals(hostname)
         times = [a["last_seen_utc"] for a in alerts] + [s["observed_at_utc"] for s in signals if s["observed_at_utc"]]
-        end = until or (max(times) if times else None)
+        end = _utc(until) or (max(times) if times else None)
         inside = (lambda t: t is not None and end - win <= t <= end) if end else (lambda t: False)
         comps, insuf = self._build([a for a in alerts if inside(a["last_seen_utc"])],
                                    [s for s in signals if inside(s["observed_at_utc"])])

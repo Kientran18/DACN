@@ -145,6 +145,21 @@ def test_host_window_uses_data_time(env):
     assert len(older["components"]) == 1 and older["score"] == 45
 
 
+def test_host_output_is_utc_regardless_of_duckdb_session_timezone(env):
+    # Trên Windows (UTC+07:00) DuckDB trả TIMESTAMPTZ theo TimeZone của phiên; đầu ra phải luôn là UTC
+    # như các trường *_utc khác (alerts.store._iso).
+    env["st"].con.execute("SET TimeZone='Asia/Ho_Chi_Minh'")
+    alert(env["store"], "n1", "DACN-DET-001", "medium", T0)
+    r = svc(env).host("LABHOST")
+    assert r["subject"]["window_end"] == T0.isoformat()
+    assert r["subject"]["window_start"] == (T0 - timedelta(hours=1)).isoformat()
+    assert [c["observed_at"] for c in r["components"]] == [T0.isoformat()]
+    p = svc(env).process("LABHOST", G1)
+    assert [c["observed_at"] for c in p["components"]] == [T0.isoformat()]
+    later = T0.astimezone(timezone(timedelta(hours=7)))
+    assert svc(env).host("LABHOST", until=later)["subject"]["window_end"] == T0.isoformat()
+
+
 def test_subjects_sorted_and_filtered(env):
     alert(env["store"], "k1", "DACN-DET-001", "low", T0)
     alert(env["store"], "k2", "DACN-DET-001", "high", T0, guid=G2)
