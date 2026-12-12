@@ -83,13 +83,31 @@ def test_nguong_chi_ap_dung_khi_duoc_cau_hinh(env):
 
 @pytest.mark.parametrize("ten,noi_dung,ly_do", [
     ("x.txt", b"khong phai pe", "NOT_PE"),
-    ("w32.exe", make_pe(0x10B), "NO_MODEL_FOR_KIND"),
+    ("w32.exe", make_pe(0x10B), "NO_MODEL_FOR_KIND"),   # fixture không có thư mục win32/
 ])
 def test_insufficient_telemetry(env, ten, noi_dung, ly_do):
     _, models, allowed = env
     (allowed / ten).write_bytes(noi_dung)
     r = scorer(models, allowed).score_file(allowed / ten)
     assert r.status == INSUFFICIENT and r.reason == ly_do and r.score is None
+
+
+def test_win32_dung_mo_hinh_trong_thu_muc_win32_khi_co(env):
+    # Win32 dùng mô hình công bố của tác giả EMBER2024 đặt ở models/ember2024/win32 (quyết định 2026-12-12).
+    _, models, allowed = env
+    write_model(models, "win32", version="author")
+    (allowed / "w32.exe").write_bytes(make_pe(0x10B))
+    r = scorer(models, allowed).score_file(allowed / "w32.exe")
+    assert r.status == SCORED and r.file_kind == "win32" and r.model_version == "author-win32"
+    assert r.triggers_response is False
+
+
+def test_win32_thu_muc_hong_bi_tu_choi_khong_diem_gia(env):
+    _, models, allowed = env
+    (models / "win32").mkdir()                            # có thư mục nhưng thiếu model_card.json
+    (allowed / "w32.exe").write_bytes(make_pe(0x10B))
+    r = scorer(models, allowed).score_file(allowed / "w32.exe")
+    assert r.status == INSUFFICIENT and r.reason == "MODEL_REJECTED" and r.score is None
 
 
 def test_thu_muc_khong_duoc_phep_va_mac_dinh_tu_choi(env):

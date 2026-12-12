@@ -1,0 +1,19 @@
+{
+ "model_version": "ember2024-author-win32-b1e9fc17",
+ "feature_schema_version": "thrember-v3-2568",
+ "artifact_file": "EMBER2024_Win32.model",
+ "artifact_sha256": "b1e9fc174e4fcc6c0aba3ff29eb6d96ee9e240057f76940a8a1d6009ac0a4267",
+ "status": "DRAFT_CHUA_DUYET",
+ "loai_file": "Win32",
+ "nguon_mo_hinh": {
+  "loai": "mo_hinh_cong_bo_cua_tac_gia_EMBER2024 (DACN khong train)",
+  "repo": "joyce8/EMBER2024-benchmark-models",
+  "file": "EMBER2024_Win32.model",
+  "commit": "e5b945dd90e1a1a1ec0cc07b3a17b52e9ba2d0c2",
+  "license": "apache-2.0",
+  "bai_bao": "arXiv 2506.05074",
+  "tai_ve": "2026-12-12"
+ },
+ "ly_do_dung": "Win32 chua train duoc tren Kaggle (ML_SESSION_HANDOVER.md). Nguoi dung chon dung mo hinh tac gia cho Win32 ngay 2026-12-12; Dot_Net va Win64 dung mo hinh tu train.",
+ "luu_y": "Không có số liệu đánh giá do DACN đo cho mô hình này (không có report_win32.json). Không phải chất lượng phát hiện của DACN; ngưỡng cho DACN phải đo trên tệp lành tính của VM. Nguồn gốc khác với mô hình dotnet/win64 tự train."
+}
