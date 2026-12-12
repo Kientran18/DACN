@@ -1,0 +1,3 @@
+# Tệp mô hình ML được kiểm tra sha256 (models/*/model_card.json): KHÔNG để Git đổi xuống dòng LF -> CRLF khi checkout
+# trên Windows (core.autocrlf). Lỗi quan sát trên Windows 10 VM 2026-12-12: MODEL_REJECTED cho mọi mô hình.
+models/** -text

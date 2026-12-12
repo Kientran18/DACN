@@ -162,9 +162,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
           f"không chấm: {rep['not_scored']}", file=sys.stderr)
     if a.show_paths:
         print("CẢNH BÁO: báo cáo có đường dẫn, có thể lộ tên máy/tên người dùng; không chia sẻ.", file=sys.stderr)
-    if s["total"] == 0 and rep["not_scored"].get("DEPENDENCY_MISSING"):
-        print("Không chấm được tệp nào: thiếu lightgbm hoặc thrember (requirements-ml.txt; thrember không có trên PyPI).",
-              file=sys.stderr)
+    if rep["not_scored"].get("MODEL_REJECTED"):
+        # Quan sát trên Windows 10 VM 2026-12-12: Git đổi LF -> CRLF ở tệp mô hình, sha256 lệch model_card.json.
+        print("MODEL_REJECTED: loader từ chối mô hình (thường do sha256 tệp mô hình lệch model_card.json). Trên Windows, "
+              "nếu bản clone tạo trước khi có .gitattributes: Remove-Item -Recurse -Force models\\ember2024; "
+              "git checkout -- models\\ember2024", file=sys.stderr)
+    if s["total"] == 0 and (rep["not_scored"].get("DEPENDENCY_MISSING") or rep["not_scored"].get("MODEL_REJECTED")):
+        if rep["not_scored"].get("DEPENDENCY_MISSING"):
+            print("Không chấm được tệp nào: thiếu lightgbm hoặc thrember (requirements-ml.txt; thrember không có trên PyPI).",
+                  file=sys.stderr)
         return 2
     return 0
 

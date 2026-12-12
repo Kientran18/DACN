@@ -94,3 +94,14 @@ def test_main_ok_returns_zero(env, tmp_path, monkeypatch):
     out = tmp_path / "rep.json"
     assert mm.main(["--dir", str(d), "--out", str(out)]) == 0
     assert json.loads(out.read_text(encoding="utf-8"))["scored"]["total"] == 4
+
+
+def test_main_hints_when_models_rejected(env, tmp_path, monkeypatch, capsys):
+    _, models, d, by_pad = env
+    for card in models.rglob("model_card.json"):          # sha256 lệch: giống tệp mô hình bị đổi CRLF khi checkout
+        card.write_text(card.read_text(encoding="utf-8").replace('"artifact_sha256": "', '"artifact_sha256": "0'),
+                        encoding="utf-8")
+    monkeypatch.setattr(mm, "build_scorer", lambda args: make_scorer(models, d, by_pad))
+    assert mm.main(["--dir", str(d), "--out", str(tmp_path / "r.json")]) == 2
+    err = capsys.readouterr().err
+    assert "MODEL_REJECTED" in err and "git checkout" in err

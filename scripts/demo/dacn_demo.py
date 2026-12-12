@@ -215,7 +215,7 @@ STEPS: Dict[str, Dict[str, Any]] = {
           "prep": _prep_4104, "post": _clean_4104,
           "actions": lambda c: [[c.ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_4104_path(c)]]},
     "9": {"title": "ML: chạy một tiến trình mới (bản sao whoami.exe trong %TEMP%\\dacn_lab), xem ML_BEHAVIOR/ML_STATIC trong điểm rủi ro",
-          "evidence": "CHƯA chạy trên VM; ML tắt mặc định, cần train baseline và bật config/ml-detectors.yaml (xem DEMO_TIEN_DO mục 3c)",
+          "evidence": "Chạy một lần trên VM 2026-12-12: FAIL (MODEL_REJECTED do Git đổi CRLF tệp mô hình, đã sửa bằng .gitattributes, chưa chạy lại); ML tắt mặc định, cần bật config/ml-detectors.yaml (xem DEMO_TIEN_DO mục 3c)",
           "expect_rules": [], "ml_check": True,
           "prep": _prep_ml, "post_after_check": _clean_ml,
           "actions": lambda c: [[ml_exe_path(c)]]},

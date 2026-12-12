@@ -61,6 +61,17 @@ Hệ quả cần nhớ: hai nhóm mô hình có **nguồn gốc khác nhau**. Đ
 - Các tệp ≥ 0,5 là **ứng viên báo nhầm** nếu đúng là lành tính; chưa kiểm tra chữ ký số.
 - Đọc đúng: chỉ đo được báo nhầm trên tệp được cho là lành tính, **không đo khả năng phát hiện**, **không phải chất lượng phát hiện của DACN**, chưa đủ để chọn ngưỡng.
 
+### 3.2. Lỗi trên Windows 10 VM: mô hình bị từ chối do Git đổi xuống dòng (2026-12-12)
+
+Lần chạy `scripts/ml/measure_ml_static_benign.py` đầu tiên trên VM trả `MODEL_REJECTED` cho 2989/3000 tệp (1 `FILE_TOO_LARGE`). Nguyên nhân: Git trên Windows (`core.autocrlf`) đổi LF thành CRLF ở `ember2024_*.txt` và `EMBER2024_Win32.model` khi checkout (ví dụ `ember2024_dotnet.txt` 3.714.679 → 3.725.216 byte), sha256 lệch `model_card.json`, loader từ chối đúng thiết kế. Sửa: `.gitattributes` đặt `models/** -text`, test `tests/detection/test_model_artifacts_gitattributes.py`. Bản clone có từ trước phải lấy lại thư mục mô hình sau khi `git pull`:
+
+```powershell
+Remove-Item -Recurse -Force models\ember2024
+git checkout -- models\ember2024
+```
+
+Chưa có số đo báo nhầm của ML_STATIC trên VM; cần chạy lại.
+
 ## 4. Cách nạp (qua `src/detection/ml/loader.py`)
 
 `loader.py` không giải tuần tự hóa (không pickle); bạn cung cấp `predictor_factory`:
