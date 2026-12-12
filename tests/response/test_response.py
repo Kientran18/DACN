@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -61,6 +62,18 @@ def test_invalid_policy_rejected(tmp_path):
     bad.write_text(POLICY_YAML.read_text(encoding="utf-8").replace("%TEMP%", "%NOPE%"), encoding="utf-8")
     with pytest.raises(PolicyError):
         load_policy(bad, env={"PUBLIC": "P", "SystemRoot": "S", "ProgramFiles": "x", "ProgramFiles(x86)": "y"})
+
+
+def test_policy_refuses_enabling_auto_response(tmp_path):
+    # auto_response nằm ở experimental/, chưa nối vào hệ thống: bật trong cấu hình phải bị từ chối rõ ràng (L16, audit 2026-12-12)
+    env = {"TEMP": "T", "PUBLIC": "P", "SystemRoot": "S", "ProgramFiles": "PF", "ProgramFiles(x86)": "PF86"}
+    bad = tmp_path / "p.yaml"
+    txt, n = re.subn(r"auto_response:[^\n]*\n  enabled: false", "auto_response:\n  enabled: true",
+                     POLICY_YAML.read_text(encoding="utf-8"))
+    assert n == 1
+    bad.write_text(txt, encoding="utf-8")
+    with pytest.raises(PolicyError, match="auto_response"):
+        load_policy(bad, env=env)
 
 
 @pytest.mark.parametrize("name", ["lsass.exe", "LSASS.EXE", "explorer.exe", "System"])

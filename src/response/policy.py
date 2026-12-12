@@ -80,6 +80,10 @@ def load_policy(path: Path, env: Optional[Dict[str, str]] = None) -> Policy:
     if not d.get("lab_dirs") or not d.get("quarantine_dir"):
         raise PolicyError("cần lab_dirs và quarantine_dir")
     ar = d.get("auto_response") or {"enabled": False, "rules": [], "allowed_actions": []}
+    if not isinstance(ar, dict) or ar.get("enabled", False) is not False:
+        # Mã tự phản ứng nằm ở experimental/, KHÔNG được nối vào hệ thống: bật ở đây sẽ không có tác dụng gì, nên từ chối
+        # thay vì để người vận hành tưởng đã bật (LIMITATIONS_AND_RISKS.md L16).
+        raise PolicyError("auto_response.enabled phải là false: tự phản ứng chưa được nối vào hệ thống (experimental/)")
     return Policy(
         mode=d.get("mode", "dry_run"), execute_unlocked=d.get("execute_unlocked", False), allowed_actions=acts,
         protected_process_names={n.lower() for n in d.get("protected_process_names", [])},

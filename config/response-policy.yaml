@@ -28,7 +28,7 @@ protected_dirs:
   - '%SystemRoot%'
   - '%ProgramFiles%'
   - '%ProgramFiles(x86)%'
-auto_response:             # PH7-T08: mặc định TẮT
+auto_response:             # PH7-T08: mặc định TẮT; loader TỪ CHỐI enabled: true (mã ở experimental/, chưa nối vào hệ thống)
   enabled: false
   rules: []
   allowed_actions: []
