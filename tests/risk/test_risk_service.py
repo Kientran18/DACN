@@ -207,3 +207,13 @@ def test_same_rule_alerts_counted_once_per_subject(env):
     assert len(r["components"]) == 4 and r["score"] == 25
     assert sum(1 for c in r["components"] if c["duplicate_of"]) == 3
     assert r["dedup"]["DACN-DET-003"]["occurrences"] == 4
+
+
+def test_host_subject_ignores_hostname_case(env):
+    # Sysmon lưu hostname viết HOA, kênh Defender giữ nguyên `Computer`: cùng một máy phải là MỘT chủ thể host.
+    alert(env["store"], "u1", "DACN-DET-001", "medium", T0, host="LABHOST")
+    alert(env["store"], "u2", "DACN-DET-201", "medium", T0 + timedelta(seconds=30), guid=None, host="labhost",
+          source="EXTERNAL_DEFENDER")
+    hosts = svc(env).subjects("host")
+    assert len(hosts) == 1 and hosts[0]["score"] == 25 + 25 + 10
+    assert svc(env).host("labhost")["score"] == 60

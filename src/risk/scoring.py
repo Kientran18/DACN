@@ -93,19 +93,28 @@ def explain(c: Component, cfg: RiskConfig) -> dict:
             "details": c.details}
 
 
-def _dedup(rows: List[dict]) -> Dict[str, dict]:
-    """Mỗi group_key chỉ giữ thành phần ĐƯỢC TÍNH có điểm cao nhất (hòa: thành phần đến trước); còn lại về 0 điểm."""
+SIGMA_GROUP = "SIGMA"
+
+
+def _dedup(rows: List[dict], *, by_rule: bool, sigma_single: bool) -> Dict[str, dict]:
+    """Mỗi nhóm chỉ giữ thành phần ĐƯỢC TÍNH có điểm cao nhất (hòa: thành phần đến trước); còn lại về 0 điểm.
+    Nhóm: mọi alert SIGMA chung một nhóm nếu sigma_single (v6, S-a); alert khác theo group_key (rule_id) nếu by_rule (v5)."""
     groups: Dict[str, List[dict]] = {}
     for row in rows:
-        if row["group_key"] and row["included"]:
-            groups.setdefault(row["group_key"], []).append(row)
+        if not row["included"]:
+            continue
+        key = SIGMA_GROUP if sigma_single and row["category"] == "SIGMA" else (row["group_key"] if by_rule else None)
+        if key:
+            groups.setdefault(key, []).append(row)
     out = {}
     for key, members in groups.items():
         kept = max(members, key=lambda x: x["points"])          # max trả phần tử đầu tiên khi hòa
         for m in members:
             if m is not kept:
                 m["duplicate_of"], m["points"] = kept["ref_id"], 0.0
-                m["reason"] += f"; trùng rule {key}: chỉ tính alert điểm cao nhất ({kept['ref_id']})"
+                m["reason"] += (f"; chỉ tính một alert Sigma mỗi chủ thể: giữ alert điểm cao nhất ({kept['ref_id']})"
+                                if key == SIGMA_GROUP else
+                                f"; trùng rule {key}: chỉ tính alert điểm cao nhất ({kept['ref_id']})")
         out[key] = {"kept": kept["ref_id"], "occurrences": len(members)}
     return {k: v for k, v in out.items() if v["occurrences"] > 1}
 
@@ -114,7 +123,7 @@ def score_components(components: List[Component], cfg: RiskConfig, *, not_evalua
                      data_gaps: Optional[List[dict]] = None) -> dict:
     d = cfg.data
     rows = [explain(c, cfg) for c in components]
-    dedup = _dedup(rows) if d["rule_dedup"] else {}
+    dedup = _dedup(rows, by_rule=d["rule_dedup"], sigma_single=d["sigma_single_per_subject"])
     cats: Dict[str, dict] = {}
     for row in rows:
         cats.setdefault(row["category"], {"raw": 0.0, "capped": 0.0, "cap": d["category_caps"][row["category"]]})
@@ -143,4 +152,5 @@ def score_components(components: List[Component], cfg: RiskConfig, *, not_evalua
             "formula": "min(100, Σ_nhóm min(Σ điểm, trần) + thưởng đa dạng (ML chỉ tính khi vượt ngưỡng tin cậy; "
                        "SIGMA và RULE tính là một)); chỉ có ML thì tối đa ml_only_cap; điểm = gốc × trọng số × hệ số "
                        "allowlist; điểm gốc ML theo cổng tin cậy (ml_gate); mỗi rule_id chỉ tính alert điểm cao nhất; "
+                       "mỗi chủ thể chỉ tính một alert Sigma; "
                        "thưởng nhân hệ số allowlist khi mọi thành phần được tính đều trong allowlist"}

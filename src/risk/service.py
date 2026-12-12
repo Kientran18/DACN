@@ -56,7 +56,8 @@ class RiskService:
         sql, p, cond = ("select alert_id, rule_id, rule_version, rule_name, detection_source, severity, status, hostname,"
                         " process_guid, last_seen_utc, matched_fields, coverage_status from alerts"), [], []
         if hostname is not None:
-            cond.append("hostname=?"); p.append(hostname)
+            # Không phân biệt hoa thường: Sysmon lưu hostname viết HOA, kênh Defender/PowerShell giữ nguyên `Computer`.
+            cond.append("upper(hostname)=upper(?)"); p.append(hostname)
         if guid is not None:
             cond.append("process_guid=?"); p.append(guid)
         return self._rows(sql + (" where " + " and ".join(cond) if cond else ""), p)
@@ -66,7 +67,8 @@ class RiskService:
             return []
         sql, p, cond = "select * from _ml_signals", [], []
         if hostname is not None:
-            cond.append("hostname=?"); p.append(hostname)
+            # Không phân biệt hoa thường: Sysmon lưu hostname viết HOA, kênh Defender/PowerShell giữ nguyên `Computer`.
+            cond.append("upper(hostname)=upper(?)"); p.append(hostname)
         if guid is not None:
             cond.append("process_guid=?"); p.append(guid)
         return self._rows(sql + (" where " + " and ".join(cond) if cond else ""), p)
@@ -100,7 +102,7 @@ class RiskService:
 
     def _gaps(self, hostname) -> List[dict]:
         rows = self._rows("select gap_id, rule_id, rule_version, hostname, contributing_event_ids, missing_fields, "
-                          "coverage_status from coverage_gaps" + (" where hostname=?" if hostname else ""),
+                          "coverage_status from coverage_gaps" + (" where upper(hostname)=upper(?)" if hostname else ""),
                           [hostname] if hostname else [])
         idx = self._event_index({e for r in rows for e in (r["contributing_event_ids"] or [])})
         for r in rows:
@@ -201,7 +203,12 @@ class RiskService:
             keys |= {(s["hostname"], s["process_guid"]) for s in self._signals() if s["process_guid"] and s["hostname"]}
             items = [self.process(h, g) for h, g in keys]
         elif kind == "host":
-            hosts = {a["hostname"] for a in self._alerts()} | {s["hostname"] for s in self._signals() if s["hostname"]}
+            # Gom tên host bằng upper() của DuckDB (cùng hàm mà truy vấn theo host dùng), không dùng str.upper() của Python.
+            hosts = {r[0] for r in self.con.execute("select distinct upper(hostname) from alerts where hostname is not null")
+                     .fetchall()}
+            if self._table_exists("_ml_signals"):
+                hosts |= {r[0] for r in self.con.execute(
+                    "select distinct upper(hostname) from _ml_signals where hostname is not null").fetchall()}
             items = [self.host(h) for h in hosts]
         else:
             raise ValueError("kind phải là process hoặc host")

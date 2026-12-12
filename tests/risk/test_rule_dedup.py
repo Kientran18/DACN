@@ -22,9 +22,9 @@ def a(cat, sev, rule, ref, **kw):
 
 
 def test_config_v5_enables_rule_dedup(cfg):
-    assert cfg.version == 5 and cfg.status == "heuristic_uncalibrated"
+    assert cfg.version >= 5 and cfg.status == "heuristic_uncalibrated"
     assert cfg.data["rule_dedup"] is True
-    assert cfg.data["changelog"][-1]["version"] == 5
+    assert any(e["version"] == 5 for e in cfg.data["changelog"])
 
 
 def test_repeated_rule_counts_once(cfg):

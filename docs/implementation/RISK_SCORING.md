@@ -1,6 +1,6 @@
 # Chấm điểm rủi ro tổng hợp (Risk Scoring) — thiết kế và hiện thực
 
-> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Cấu hình hiện tại **v5** (2026-12-12: cổng tin cậy ML ở v4, mục 3.1; gộp alert theo `rule_id` ở v5, mục 3.3). Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
+> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Cấu hình hiện tại **v6** (2026-12-12: cổng tin cậy ML ở v4, mục 3.1; gộp alert theo `rule_id` ở v5, mục 3.3; một alert Sigma mỗi chủ thể ở v6, mục 3.6). Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -136,6 +136,29 @@ python scripts/risk/risk_report.py --db C:\dacn_edr\silver\endpoint_silver.duckd
 
 Đây là so sánh công thức trên dữ liệu **chưa có nhãn**: không phải hiệu chỉnh, không đo độ chính xác.
 
+### 3.5. Lượt chạy đầu trên Windows 10 VM (người dùng chạy 2026-12-12, một lần, cấu hình v5)
+
+Trình demo bước 1–5, 7, 8 (PASS cả 7 bước), Sigma bật, ML_STATIC bật nhưng mọi mô hình bị từ chối (xem dưới). `risk_report.py --compare-no-dedup` trên DB của VM: 40 alert; 29 chủ thể tiến trình (NONE 1, low 21, medium 6, high 1); 2 chủ thể host (low 1, critical 1). Quan sát chưa có nhãn, không phải hiệu chỉnh.
+
+- **Gộp theo `rule_id` không đổi mức chủ thể nào** trên lượt này: chỉ ở host có DET-003 ×6 được gộp, nhưng nhóm RULE đã chạm trần 60 từ trước.
+- **Sigma trùng rule DACN:** một thao tác `reg add …\Run` (bước 3) sinh DET-003 và 3 rule Sigma (`Potential Persistence Attempt Via Run Keys Using Reg.EXE`, `Direct Autorun Keys Modification`, `CurrentVersion Autorun Keys Modification`); tiến trình được 25 (RULE) + 40 (SIGMA, chạm trần) = **65 high**, trong khi rule DACN đơn lẻ cho 25 low. Phát hiện Defender (bước 7) cũng được tính hai lần: DET-201 (EXTERNAL_AV) và Sigma `Windows Defender Threat Detected` (SIGMA). Chưa sửa; chờ quyết định.
+- **Host critical (100):** trong cửa sổ 1 giờ có RULE 60, SIGMA 40, CORRELATION 54, EXTERNAL_AV 25 và thưởng 20; tức nhiều kỹ thuật khác nhau trên cùng host, đúng tính chất của lượt demo.
+- Sigma `File Deletion Via Del` (low) kích hoạt ở bước 5 là bước lành tính (5 alert trên DB): quan sát báo nhầm của rule Sigma, không phải của rule DACN.
+- Có hai giá trị hostname khác nhau trong bảng `alerts` (một host chỉ có 3 alert DET-202); chưa rõ là hai máy hay cùng máy ghi tên khác nhau.
+
+### 3.6. Một alert Sigma mỗi chủ thể (từ v6, 2026-12-12, phương án S-a, người dùng duyệt)
+
+Căn cứ lượt VM ở mục 3.5: nhiều rule Sigma cộng đồng thường cùng bắt một hành vi, nên một thao tác bị tính nhiều lần. Từ v6 (`sigma_single_per_subject: true`), trong một chủ thể chỉ tính **một** alert Sigma có điểm cao nhất, bất kể rule Sigma nào; các alert Sigma khác vẫn có trong `components` với 0 điểm, `duplicate_of` và lý do "chỉ tính một alert Sigma mỗi chủ thể"; `dedup` có mục `SIGMA`.
+
+| Tình huống | v5 | v6 |
+|---|---|---|
+| Bước 3 trên VM: DET-003 + 3 rule Sigma về khóa Run | 65 high | 50 medium |
+| DET-001 + một rule Sigma | 50 medium | 50 medium |
+
+Chưa xử lý: phát hiện Defender vẫn được tính hai lần nếu rule Sigma `Windows Defender Threat Detected` cũng bật (DET-201 ở `EXTERNAL_AV`, Sigma ở `SIGMA`). Đặt `sigma_single_per_subject: false` (tăng `version`) để quay lại v5.
+
+**Hostname không phân biệt hoa thường (2026-12-12):** validator Sysmon lưu hostname viết HOA, validator kênh Defender/PowerShell giữ nguyên `Computer`. Chủ thể host của điểm rủi ro và phần nối tiến trình (`src/alerts/process_link.py`) giờ so khớp hostname không phân biệt hoa thường, nên máy có tên chữ thường không bị tách thành hai host. Dữ liệu đã lưu không đổi; quy tắc chuẩn hóa hostname (D-07) vẫn chờ duyệt. Tên dạng FQDN và tên ngắn vẫn được coi là hai host khác nhau.
+
 ## 4. Cấu hình có phiên bản
 
 Tệp `config/risk-scoring.yaml`:
@@ -147,6 +170,7 @@ Tệp `config/risk-scoring.yaml`:
 - v3 (2026-11-28): thêm `SIGMA` với trọng số 1.0 và trần 40 (thấp hơn RULE vì chưa hiệu chỉnh cho DACN); không cộng thưởng đa dạng cùng RULE; người dùng duyệt (`docs/implementation/SIGMA_RULES.md`). Dòng này bổ sung ngày 2026-12-04 cho khớp `config/risk-scoring.yaml`.
 - v4 (2026-12-12): thêm khóa `ml_gate` (cổng tin cậy ML, mục 3.1), trần nhóm ML 12 → 30/20; người dùng duyệt phương án M3 với `ml_only_cap` 59. Tệp thiếu `ml_gate` bị loader từ chối.
 - v5 (2026-12-12): thêm khóa `rule_dedup` (mục 3.3) và giảm thưởng theo allowlist; người dùng duyệt phương án A. Tệp thiếu `rule_dedup` bị loader từ chối.
+- v6 (2026-12-12): thêm khóa `sigma_single_per_subject` (mục 3.6); người dùng duyệt phương án S-a. Tệp thiếu khóa này bị loader từ chối.
 - Đổi giá trị: sửa tệp, tăng `version`, thêm dòng `changelog` (ngày, lý do), chạy `python -m pytest -q tests/risk` rồi khởi động lại core/API. Đây là quy trình kiểm soát thay đổi theo NIST SP 800-128 (xem [NIST_MAPPING.md](NIST_MAPPING.md)).
 
 ## 5. Lưu trữ và luồng
@@ -168,7 +192,7 @@ Tệp `config/risk-scoring.yaml`:
 - `src/risk` và `src/detection/ml` không import `response`. `src/response` và `experimental/` không import `risk` và không đọc `_ml_signals` hay `risk_score`. Có kiểm tra tĩnh bằng AST trong `tests/risk/test_risk_service.py::test_risk_and_ml_never_reach_response`.
 - Test API xác nhận gọi `/alerts/{id}/risk` không làm thay đổi số dòng `response_actions`.
 
-## 8. Kiểm thử (2026-11-25, Linux, Python 3.13)
+## 8. Kiểm thử (Linux, Python 3.13; tạo 2026-11-25, bổ sung đến 2026-12-12)
 
 | Tệp test | Nội dung |
 |---|---|
@@ -176,6 +200,7 @@ Tệp `config/risk-scoring.yaml`:
 | `tests/risk/test_ml_gate.py` (2026-12-12) | Cổng tin cậy ML: ba vùng điểm, lý do, thưởng khi ML tự tin, trần chỉ-ML 59, allowlist, kiểm tra cấu hình `ml_gate` |
 | `tests/detection/test_measure_ml_static_benign.py` (2026-12-12) | Script đo báo nhầm: đếm, gộp theo sha256, không lộ đường dẫn, mã thoát khi thiếu phụ thuộc (PE synthetic, predictor giả) |
 | `tests/risk/test_rule_dedup.py` (2026-12-12) | Gộp theo `rule_id`: giữ alert điểm cao nhất, không chọn alert FALSE_POSITIVE, rule khác nhau vẫn cộng, trường hợp nhiễu VM, thưởng nhân allowlist, tắt được bằng cấu hình |
+| `tests/risk/test_sigma_single.py` (2026-12-12) | Một alert Sigma mỗi chủ thể: trường hợp VM bước 3 ra 50 medium, giữ alert Sigma điểm cao nhất, Sigma vẫn cộng với rule DACN, tắt được bằng cấu hình |
 | `tests/risk/test_risk_report.py` (2026-12-12) | Báo cáo trên DB thật: so sánh cấu hình, ma trận chuyển mức, không lộ hostname/GUID, mở DB chỉ đọc, lỗi rõ khi thiếu DB |
 | `tests/risk/test_risk_service.py` | Gom từ alerts, `_ml_signals`, coverage_gaps, candidate, allowlist; cửa sổ host theo thời gian dữ liệu; sắp xếp; kiểm tra tĩnh "không response" |
 | `tests/api/test_risk_api.py` | Cần token, chỉ đọc, 404, 422, không tạo `response_actions` |

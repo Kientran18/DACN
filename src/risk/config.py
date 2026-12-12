@@ -19,7 +19,8 @@ ML_CATEGORIES = ("ML_STATIC", "ML_BEHAVIOR")
 SEVERITIES = ("low", "medium", "high", "critical")
 LEVELS = ("low", "medium", "high", "critical")
 _KEYS = {"version", "status", "changelog", "severity_points", "ml_max_points", "ml_gate", "weights", "category_caps",
-         "diversity_bonus", "allowlist_factor", "level_thresholds", "host_window_seconds", "rule_dedup"}
+         "diversity_bonus", "allowlist_factor", "level_thresholds", "host_window_seconds", "rule_dedup",
+         "sigma_single_per_subject"}
 _GATE_KEYS = {"min_score", "confident_score", "confident_points", "ml_only_cap"}
 
 
@@ -83,6 +84,8 @@ def validate(data: dict) -> dict:
     _validate_gate(data)
     if not isinstance(data["rule_dedup"], bool):
         raise RiskConfigError("RISK-CFG: rule_dedup phải là true hoặc false")
+    if not isinstance(data["sigma_single_per_subject"], bool):
+        raise RiskConfigError("RISK-CFG: sigma_single_per_subject phải là true hoặc false")
     return data
 
 

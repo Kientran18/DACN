@@ -136,3 +136,15 @@ def test_api_process_links_reads_only_and_never_sets_alert_guid(tmp_path):
 @pytest.mark.parametrize("bad", ["", None, "2026-11-28 01:00"])       # không có múi giờ / rỗng -> không đoán
 def test_unparseable_time_is_not_applicable(bad):
     assert link_powershell(None, {"writer_process_id": 1, "timestamp": bad, "hostname": H})["confidence"] == "NOT_APPLICABLE"
+
+
+def test_hostname_case_differs_between_channels_still_links(tmp_path):
+    # Validator Sysmon lưu hostname viết HOA; validator Defender/PowerShell giữ nguyên `Computer`. Máy có tên chữ thường
+    # (hoặc hoa lẫn thường) không được làm mất liên kết (audit 2026-12-12).
+    st = store_with(tmp_path, ["defender_1116.synthetic.xml"], [
+        ps_start(1, 3333, "2026-11-28T00:59:00+00:00"),
+        {"table": "file", "process_guid": G(1), "file_path": EICAR, "image_path": PS_IMG, "timestamp": "2026-11-28T01:01:30+00:00"}])
+    st.con.execute("update silver_defender_events set hostname = lower(hostname)")
+    by_name, by_file = link_defender(st.con, row(st, "silver_defender_events"))
+    assert by_file["confidence"] == "UNIQUE" and guids(by_file) == [G(1)]
+    assert by_name["confidence"] == "UNIQUE" and guids(by_name) == [G(1)]

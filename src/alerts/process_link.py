@@ -38,7 +38,7 @@ def _alive(con, hostname: str, at: datetime, lookback: timedelta, extra_sql: str
     """Tiến trình có Event 1 trong [at - lookback, at] và chưa có Event 5 trước `at`."""
     rows = con.execute(
         "select s.process_guid, s.pid, s.image_path, s.command_line, s.timestamp, s.event_id from silver_process_events s "
-        "where s.hostname = ? and s.sysmon_event_id = 1 and s.timestamp <= ? and s.timestamp >= ? " + extra_sql +
+        "where upper(s.hostname) = upper(?) and s.sysmon_event_id = 1 and s.timestamp <= ? and s.timestamp >= ? " + extra_sql +
         " and not exists (select 1 from silver_process_events e where e.hostname = s.hostname and e.sysmon_event_id = 5 "
         "and e.process_guid = s.process_guid and e.timestamp >= s.timestamp and e.timestamp < ?) "
         "order by s.timestamp desc limit ?", [hostname, at, at - lookback, *params, at, MAX_CANDIDATES]).fetchall()
@@ -73,7 +73,7 @@ def link_defender(con, row: dict, lookback: timedelta = DEFAULT_LOOKBACK) -> Lis
     if row.get("resource_type") == "file" and row.get("resource_value") and at is not None:
         rows = con.execute(
             "select f.process_guid, f.pid, f.image_path, f.timestamp, f.event_id from silver_file_events f "
-            "where f.hostname = ? and f.sysmon_event_id = 11 and lower(f.file_path) = lower(?) and f.timestamp <= ? "
+            "where upper(f.hostname) = upper(?) and f.sysmon_event_id = 11 and lower(f.file_path) = lower(?) and f.timestamp <= ? "
             "and f.timestamp >= ? order by f.timestamp desc limit ?",
             [row["hostname"], row["resource_value"], at, at - lookback, MAX_CANDIDATES]).fetchall()
         cands = [{"process_guid": g, "pid": pid, "image_path": img, "command_line": None, "start_utc": None,
