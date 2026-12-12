@@ -2,13 +2,14 @@
 # khởi đầu do Software đề xuất, chưa đo trên dữ liệu có nhãn của DACN, chưa được Cyber/Data duyệt.
 # Đổi bất kỳ giá trị nào phải tăng `version` và ghi lý do vào `changelog` (kiểm soát thay đổi theo NIST SP 800-128).
 # Điểm rủi ro KHÔNG BAO GIỜ kích hoạt response; chỉ dùng để sắp xếp ưu tiên điều tra.
-version: 4
+version: 5
 status: heuristic_uncalibrated
 changelog:
   - {version: 1, date: "2026-11-25", reason: "giá trị khởi đầu, chưa hiệu chỉnh"}
   - {version: 2, date: "2026-11-28", reason: "thêm cơ chế EXTERNAL_AV (alert Defender DACN-DET-201/202, w8 D7); trọng số 1.0 và trần 60 bằng RULE, chưa hiệu chỉnh"}
   - {version: 3, date: "2026-11-28", reason: "thêm cơ chế SIGMA (rule cộng đồng Sigma, docs/implementation/SIGMA_RULES.md); trọng số 1.0, trần 40 (thấp hơn RULE vì chưa hiệu chỉnh cho DACN), không tính thưởng đa dạng cùng RULE; người dùng duyệt"}
   - {version: 4, date: "2026-12-12", reason: "cổng tin cậy ML (phương án M3): điểm < 0.5 → 0, 0.5–0.9 tăng tuyến tính tới ml_max_points, ≥ 0.9 → confident_points (ML_STATIC 30, ML_BEHAVIOR 20) và được tính là cơ chế độc lập khi cộng thưởng; riêng ML tối đa 59 (dưới ngưỡng high). Mục đích: để tín hiệu ML tự tin (ví dụ mã độc chưa có rule/chữ ký) tự lên medium. Ngưỡng 0.5/0.9 và điểm 30/20 là heuristic, chưa đo trên VM; người dùng duyệt 2026-12-12"}
+  - {version: 5, date: "2026-12-12", reason: "phương án A: trong một chủ thể, mỗi rule_id chỉ tính alert có điểm cao nhất (alert trùng rule vẫn liệt kê, 0 điểm, có lý do) để nhiễu lặp lại của một rule không đẩy điểm lên high (quan sát VM 2026-11-28: 5 DET-203 do Import-Module, 11 DET-202 do 5007); thưởng đa dạng nhân allowlist_factor khi mọi thành phần được tính đều thuộc tiến trình trong allowlist; người dùng duyệt 2026-12-12"}
 # Điểm gốc của một alert theo severity mà rule gán (rule là nguồn sự thật về severity).
 severity_points: {low: 10, medium: 25, high: 45, critical: 70}
 # Điểm tối đa của tín hiệu ML ở VÙNG MƠ HỒ [min_score, confident_score): tăng tuyến tính từ 0 tới giá trị này.
@@ -34,7 +35,12 @@ category_caps: {RULE: 60, CORRELATION: 60, IOC: 60, STATIC: 40, EXTERNAL_AV: 60,
 # Thưởng khi nhiều cơ chế ĐỘC LẬP cùng chỉ về một chủ thể: điểm cho mỗi cơ chế thêm, có trần.
 # ML chỉ được tính khi có tín hiệu vượt ml_gate.confident_score.
 diversity_bonus: {per_extra_category: 10, max: 20}
+# Phương án A (v5): trong một chủ thể, mỗi rule_id chỉ tính alert có điểm cao nhất; các alert trùng rule vẫn hiện
+# trong components với 0 điểm và lý do. Hệ quả đã biết: ở chủ thể host, cùng một rule trên nhiều tiến trình, hoặc nhiều
+# phát hiện Defender khác nhau của DACN-DET-201, cũng chỉ tính một lần (số lần xuất hiện ghi trong `dedup`).
+rule_dedup: true
 # Hash ảnh tiến trình nằm trong allowlist cục bộ: nhân điểm các thành phần của tiến trình đó với hệ số này.
+# Từ v5: nếu MỌI thành phần được tính đều bị nhân hệ số này thì thưởng đa dạng cũng nhân theo.
 allowlist_factor: 0.3
 # Ngưỡng mức: điểm >= ngưỡng thì đạt mức đó. Điểm 0 = NONE (không có tín hiệu nào được tính).
 level_thresholds: {low: 1, medium: 30, high: 60, critical: 85}

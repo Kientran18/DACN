@@ -59,7 +59,7 @@ Yêu cầu lấy từ `docs/scope/phase-1-scope.md` (mục "Threat Hunting cơ b
 | Unknown executable from Temp | Rule DET-010 (tạo → chạy → xóa); `/events?kind=process&image_path=` để tìm thủ công | **Một phần**: chưa có rule riêng cho "chạy từ Temp" và chưa có bằng chứng VM cho DET-010 |
 | Unusual process tree | Rule DET-002 (Office sinh shell); màn hình cây tiến trình; ML_BEHAVIOR chấm độ hiếm cặp cha–con (tắt mặc định, nháp) | **Một phần**: điều tra thủ công được; phát hiện tự động chỉ có DET-002 |
 | Persistence behavior | Rule DET-003 v3 (khóa Run), DET-004 (`schtasks`); Sigma startup folder | **Có rule** (W: A04–A09) |
-| Repeated malicious events | Alert gom theo `process_guid` trong khung 600 s, hoặc theo `group_by_field`; trường `occurrence_count`; điểm rủi ro cộng nhiều alert (có trần) | **Một phần**: chưa có truy vấn "lặp lại theo thời gian" riêng |
+| Repeated malicious events | Alert gom theo `process_guid` trong khung 600 s, hoặc theo `group_by_field`; trường `occurrence_count`; điểm rủi ro cộng alert của các rule khác nhau (có trần); từ cấu hình rủi ro v5 cùng một `rule_id` chỉ tính một lần trong một chủ thể | **Một phần**: chưa có truy vấn "lặp lại theo thời gian" riêng |
 
 ### 3.3. Khoảng trống hunting
 

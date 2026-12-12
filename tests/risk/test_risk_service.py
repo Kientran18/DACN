@@ -197,3 +197,13 @@ def test_risk_and_ml_never_reach_response():
     for p in list((ROOT / "src/response").rglob("*.py")) + list((ROOT / "experimental").rglob("*.py")):
         text = p.read_text(encoding="utf-8")
         assert "risk" not in _imports(p) and "_ml_signals" not in text and "risk_score" not in text, p
+
+
+def test_same_rule_alerts_counted_once_per_subject(env):
+    # v5 (phương án A): nhiều alert cùng rule_id trong một chủ thể chỉ tính alert điểm cao nhất
+    for i in range(4):
+        alert(env["store"], f"d{i}", "DACN-DET-003", "medium", T0 + timedelta(minutes=11 * i))
+    r = svc(env).process("LABHOST", G1)
+    assert len(r["components"]) == 4 and r["score"] == 25
+    assert sum(1 for c in r["components"] if c["duplicate_of"]) == 3
+    assert r["dedup"]["DACN-DET-003"]["occurrences"] == 4

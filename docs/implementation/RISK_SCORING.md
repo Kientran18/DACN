@@ -1,6 +1,6 @@
 # Chấm điểm rủi ro tổng hợp (Risk Scoring) — thiết kế và hiện thực
 
-> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Cấu hình hiện tại **v4** (2026-12-12, cổng tin cậy ML, mục 3.1). Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
+> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Cấu hình hiện tại **v5** (2026-12-12: cổng tin cậy ML ở v4, mục 3.1; gộp alert theo `rule_id` ở v5, mục 3.3). Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -40,9 +40,11 @@ Các thông tin còn lại **không cộng điểm** nhưng được dùng để
 
 ```
 điểm_thành_phần = điểm_gốc × trọng_số[cơ chế] × hệ_số_allowlist      (0 nếu thành phần bị loại có lý do)
+                  (v5, rule_dedup) mỗi rule_id trong một chủ thể chỉ tính thành phần có điểm cao nhất; còn lại 0 điểm
 điểm_cơ_chế     = min(Σ điểm_thành_phần cùng cơ chế, trần[cơ chế])
 thưởng_đa_dạng  = min(max, per_extra_category × (số cơ chế độc lập có điểm > 0 − 1))
                   (ML chỉ được tính là cơ chế độc lập khi có tín hiệu ≥ confident_score; SIGMA và RULE tính là một)
+                  (v5) × allowlist_factor nếu mọi thành phần được tính đều thuộc tiến trình trong allowlist
 score           = min(100, Σ điểm_cơ_chế + thưởng_đa_dạng)
                   nếu không có cơ chế nào ngoài ML có điểm: score = min(score, ml_only_cap)
 level           = mức cao nhất có ngưỡng ≤ score; score = 0 → NONE
@@ -97,6 +99,26 @@ Kết quả chỉ đo báo nhầm trên tệp **được cho là** lành tính t
 Ví dụ trên fixture synthetic: tiến trình có DET-001 (medium) và DET-010 (high, correlation):
 `25×1.0 + 45×1.2 + 10 (thưởng: 2 cơ chế độc lập) = 89` → `critical`. Đây là ví dụ minh họa công thức, không phải số đo chất lượng.
 
+### 3.3. Gộp alert theo `rule_id` (từ v5, 2026-12-12, phương án A, người dùng duyệt)
+
+Đến v4, mỗi alert được cộng riêng rồi mới chặn bằng trần nhóm, nên một rule lặp lại vài lần đã đủ đưa chủ thể lên `high` dù không có thêm bằng chứng mới. Trên VM (2026-11-28, `docs/architecture/w8/telemetry-defender-powershell-proposal.md` mục 12.11) đã thấy 5 alert DET-203 do `Import-Module` công cụ kiểm thử và 11 alert DET-202 do 5007 nhiễu.
+
+v5 thay đổi hai điểm:
+- **`rule_dedup: true`**: trong một chủ thể, mỗi `rule_id` chỉ tính alert **được tính** có điểm cao nhất (hòa thì giữ alert đến trước). Các alert còn lại vẫn nằm trong `components` với `points = 0`, `duplicate_of = <alert được giữ>` và lý do "trùng rule". Kết quả có thêm `dedup = {rule_id: {kept, occurrences}}` (chỉ liệt kê rule xuất hiện hơn một lần). Alert `FALSE_POSITIVE` không được chọn thay cho alert hợp lệ. Tín hiệu ML không bị gộp.
+- **Allowlist giảm cả thưởng đa dạng**: nếu mọi thành phần được tính đều thuộc tiến trình có hash trong allowlist thì thưởng cũng nhân `allowlist_factor` (0,3).
+
+Ví dụ synthetic (minh họa công thức, không phải số đo):
+
+| Tình huống | v4 | v5 |
+|---|---|---|
+| 5× DET-203 medium (nhiễu) | 60 high | 25 low |
+| 11× DET-202 low (nhiễu 5007) | 60 high | 10 low |
+| Host: 5× DET-203 + 1 DET-201 | 95 critical | 60 high |
+| DET-001 medium + DET-010 high, hash trong allowlist | 33,7 medium | 26,7 low |
+| DET-001 medium + DET-003 medium (hai rule khác nhau) | 50 medium | 50 medium |
+
+**Hệ quả đã biết:** ở chủ thể host, cùng một rule trên nhiều tiến trình khác nhau, hoặc nhiều phát hiện Defender **khác nhau** của DACN-DET-201 (mỗi `detection_id` một alert), cũng chỉ tính một lần; số lần xuất hiện vẫn thấy ở `dedup`. Đặt `rule_dedup: false` (tăng `version`) để quay lại cách cộng của v4.
+
 ## 4. Cấu hình có phiên bản
 
 Tệp `config/risk-scoring.yaml`:
@@ -107,6 +129,7 @@ Tệp `config/risk-scoring.yaml`:
 - v2 (2026-11-28): thêm `EXTERNAL_AV` với trọng số 1.0 và trần 60 (bằng `RULE`), theo D7 của `docs/architecture/w8/telemetry-defender-powershell-proposal.md`; giá trị 1.0/60 được người dùng duyệt thay Cyber ngày 2026-11-28 (mục 12.16), vẫn chưa hiệu chỉnh. Tệp cấu hình thiếu khóa `EXTERNAL_AV` bị loader từ chối.
 - v3 (2026-11-28): thêm `SIGMA` với trọng số 1.0 và trần 40 (thấp hơn RULE vì chưa hiệu chỉnh cho DACN); không cộng thưởng đa dạng cùng RULE; người dùng duyệt (`docs/implementation/SIGMA_RULES.md`). Dòng này bổ sung ngày 2026-12-04 cho khớp `config/risk-scoring.yaml`.
 - v4 (2026-12-12): thêm khóa `ml_gate` (cổng tin cậy ML, mục 3.1), trần nhóm ML 12 → 30/20; người dùng duyệt phương án M3 với `ml_only_cap` 59. Tệp thiếu `ml_gate` bị loader từ chối.
+- v5 (2026-12-12): thêm khóa `rule_dedup` (mục 3.3) và giảm thưởng theo allowlist; người dùng duyệt phương án A. Tệp thiếu `rule_dedup` bị loader từ chối.
 - Đổi giá trị: sửa tệp, tăng `version`, thêm dòng `changelog` (ngày, lý do), chạy `python -m pytest -q tests/risk` rồi khởi động lại core/API. Đây là quy trình kiểm soát thay đổi theo NIST SP 800-128 (xem [NIST_MAPPING.md](NIST_MAPPING.md)).
 
 ## 5. Lưu trữ và luồng
@@ -135,6 +158,7 @@ Tệp `config/risk-scoring.yaml`:
 | `tests/risk/test_risk_scoring.py` | Cấu hình có phiên bản và từ chối giá trị sai; công thức, trần, thưởng đa dạng, ML dưới ngưỡng tin cậy không vượt low, riêng ML không đạt high, loại có lý do, allowlist, `NONE` |
 | `tests/risk/test_ml_gate.py` (2026-12-12) | Cổng tin cậy ML: ba vùng điểm, lý do, thưởng khi ML tự tin, trần chỉ-ML 59, allowlist, kiểm tra cấu hình `ml_gate` |
 | `tests/detection/test_measure_ml_static_benign.py` (2026-12-12) | Script đo báo nhầm: đếm, gộp theo sha256, không lộ đường dẫn, mã thoát khi thiếu phụ thuộc (PE synthetic, predictor giả) |
+| `tests/risk/test_rule_dedup.py` (2026-12-12) | Gộp theo `rule_id`: giữ alert điểm cao nhất, không chọn alert FALSE_POSITIVE, rule khác nhau vẫn cộng, trường hợp nhiễu VM, thưởng nhân allowlist, tắt được bằng cấu hình |
 | `tests/risk/test_risk_service.py` | Gom từ alerts, `_ml_signals`, coverage_gaps, candidate, allowlist; cửa sổ host theo thời gian dữ liệu; sắp xếp; kiểm tra tĩnh "không response" |
 | `tests/api/test_risk_api.py` | Cần token, chỉ đọc, 404, 422, không tạo `response_actions` |
 | `tests/dashboard/test_dashboard_ui.py` | Playwright: cột rủi ro, trang Rủi ro, mục giải thích, trang vẫn hiển thị khi endpoint rủi ro lỗi |

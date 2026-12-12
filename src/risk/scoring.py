@@ -5,7 +5,10 @@ score = min(100, Σ_nhóm min(Σ điểm_thành_phần, trần_nhóm) + thưởn
   điểm_gốc: alert → severity_points[severity]; tín hiệu ML → ml_points() theo cổng tin cậy (config v4):
     < min_score → 0; [min_score, confident_score) → ml_max_points × tỷ lệ; ≥ confident_score → confident_points
 thưởng_đa_dạng = min(max, per_extra_category × (số cơ chế độc lập có điểm > 0 − 1));
-  ML chỉ được tính là cơ chế độc lập khi có tín hiệu ≥ confident_score
+  ML chỉ được tính là cơ chế độc lập khi có tín hiệu ≥ confident_score;
+  nhân allowlist_factor khi mọi thành phần được tính đều thuộc tiến trình trong allowlist (v5)
+Gộp theo rule (v5, rule_dedup): trong một chủ thể, mỗi group_key (rule_id) chỉ tính thành phần có điểm cao nhất;
+  thành phần trùng vẫn có trong components với 0 điểm, `duplicate_of` và lý do.
 Heuristic chưa hiệu chỉnh. Kết quả KHÔNG kích hoạt response (triggers_response luôn False)."""
 from __future__ import annotations
 
@@ -29,6 +32,7 @@ class Component:
     observed_at: Optional[object] = None
     hostname: Optional[str] = None
     process_guid: Optional[str] = None
+    group_key: Optional[str] = None     # rule_id của alert; None = không gộp (tín hiệu ML)
     details: Dict[str, object] = field(default_factory=dict)
 
 
@@ -85,13 +89,32 @@ def explain(c: Component, cfg: RiskConfig) -> dict:
             "severity": c.severity, "ml_score": c.ml_score, "ml_band": band, "base_points": _r(base), "weight": weight,
             "allowlist_factor": factor, "points": _r(points), "included": c.included, "reason": why,
             "observed_at": c.observed_at.isoformat() if hasattr(c.observed_at, "isoformat") else c.observed_at,
-            "hostname": c.hostname, "process_guid": c.process_guid, "details": c.details}
+            "hostname": c.hostname, "process_guid": c.process_guid, "group_key": c.group_key, "duplicate_of": None,
+            "details": c.details}
+
+
+def _dedup(rows: List[dict]) -> Dict[str, dict]:
+    """Mỗi group_key chỉ giữ thành phần ĐƯỢC TÍNH có điểm cao nhất (hòa: thành phần đến trước); còn lại về 0 điểm."""
+    groups: Dict[str, List[dict]] = {}
+    for row in rows:
+        if row["group_key"] and row["included"]:
+            groups.setdefault(row["group_key"], []).append(row)
+    out = {}
+    for key, members in groups.items():
+        kept = max(members, key=lambda x: x["points"])          # max trả phần tử đầu tiên khi hòa
+        for m in members:
+            if m is not kept:
+                m["duplicate_of"], m["points"] = kept["ref_id"], 0.0
+                m["reason"] += f"; trùng rule {key}: chỉ tính alert điểm cao nhất ({kept['ref_id']})"
+        out[key] = {"kept": kept["ref_id"], "occurrences": len(members)}
+    return {k: v for k, v in out.items() if v["occurrences"] > 1}
 
 
 def score_components(components: List[Component], cfg: RiskConfig, *, not_evaluated: Optional[List[dict]] = None,
                      data_gaps: Optional[List[dict]] = None) -> dict:
     d = cfg.data
     rows = [explain(c, cfg) for c in components]
+    dedup = _dedup(rows) if d["rule_dedup"] else {}
     cats: Dict[str, dict] = {}
     for row in rows:
         cats.setdefault(row["category"], {"raw": 0.0, "capped": 0.0, "cap": d["category_caps"][row["category"]]})
@@ -104,16 +127,20 @@ def score_components(components: List[Component], cfg: RiskConfig, *, not_evalua
     non_ml = {DIVERSITY_GROUP.get(k, k) for k, v in cats.items() if k not in ML_CATEGORIES and v["capped"] > 0}
     independent = sorted(non_ml | confident_ml)
     bonus = min(d["diversity_bonus"]["max"], d["diversity_bonus"]["per_extra_category"] * max(0, len(independent) - 1))
+    counted = [row for row in rows if row["points"] > 0]
+    if bonus and counted and all(row["allowlist_factor"] < 1 for row in counted):
+        bonus = _r(bonus * d["allowlist_factor"])     # v5: allowlist cũng giảm thưởng, không chỉ giảm điểm thành phần
     total = min(100.0, sum(v["capped"] for v in cats.values()) + bonus)
     ml_only_cap = d["ml_gate"]["ml_only_cap"]
     ml_only_cap_applied = not non_ml and total > ml_only_cap
     score = _r(min(total, ml_only_cap) if ml_only_cap_applied else total)
     not_evaluated, data_gaps = list(not_evaluated or []), list(data_gaps or [])
     return {"score": score, "level": _level(score, cfg), "categories": cats, "diversity_bonus": bonus,
-            "ml_only_cap_applied": ml_only_cap_applied,
+            "ml_only_cap_applied": ml_only_cap_applied, "dedup": dedup,
             "components": rows, "not_evaluated": not_evaluated, "data_gaps": data_gaps,
             "completeness": "PARTIAL" if (not_evaluated or data_gaps) else "FULL",
             "config": cfg.summary(), "triggers_response": False,
             "formula": "min(100, Σ_nhóm min(Σ điểm, trần) + thưởng đa dạng (ML chỉ tính khi vượt ngưỡng tin cậy; "
                        "SIGMA và RULE tính là một)); chỉ có ML thì tối đa ml_only_cap; điểm = gốc × trọng số × hệ số "
-                       "allowlist; điểm gốc ML theo cổng tin cậy (ml_gate)"}
+                       "allowlist; điểm gốc ML theo cổng tin cậy (ml_gate); mỗi rule_id chỉ tính alert điểm cao nhất; "
+                       "thưởng nhân hệ số allowlist khi mọi thành phần được tính đều trong allowlist"}

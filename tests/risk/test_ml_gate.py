@@ -35,12 +35,12 @@ def raw_cfg():
 
 
 def test_config_v4_has_ml_gate(cfg):
-    assert cfg.version == 4 and cfg.status == "heuristic_uncalibrated"
+    assert cfg.version >= 4 and cfg.status == "heuristic_uncalibrated"  # v5 (2026-12-12) giữ nguyên ml_gate
     g = cfg.data["ml_gate"]
     assert g == {"min_score": 0.5, "confident_score": 0.9,
                  "confident_points": {"ML_STATIC": 30, "ML_BEHAVIOR": 20}, "ml_only_cap": 59}
     assert cfg.data["category_caps"]["ML_STATIC"] == 30 and cfg.data["category_caps"]["ML_BEHAVIOR"] == 20
-    assert cfg.data["changelog"][-1]["version"] == 4
+    assert any(e["version"] == 4 for e in cfg.data["changelog"])
 
 
 @pytest.mark.parametrize("s,band,pts", [(0.0, "BELOW_MIN", 0.0), (0.49, "BELOW_MIN", 0.0), (0.5, "GRADED", 0.0),

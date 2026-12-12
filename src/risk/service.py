@@ -138,7 +138,7 @@ class RiskService:
                                    label=f"{a['rule_id']} v{a['rule_version']} {a['rule_name']}", severity=a["severity"],
                                    included=not excl, exclude_reason=excl,
                                    allowlist_reason=allow.get(a["process_guid"], ""), observed_at=a["last_seen_utc"],
-                                   hostname=a["hostname"], process_guid=a["process_guid"],
+                                   hostname=a["hostname"], process_guid=a["process_guid"], group_key=a["rule_id"],
                                    details={"status": a["status"], "coverage_status": a["coverage_status"]}))
         for s in signals:
             if s["detector"] not in ML_CATEGORIES or not self.ml_enabled[s["detector"]]:

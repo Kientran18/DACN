@@ -58,7 +58,7 @@ def test_measure_counts_bands_dedups_and_hides_paths(env):
     assert rep["top"][0]["score"] == 0.95 and rep["top"][0]["file_kind"] == "win32" and "path" not in rep["top"][0]
     dump = json.dumps(rep, ensure_ascii=False)
     assert "nguoi_dung_that" not in dump and str(tmp) not in dump       # không lộ đường dẫn
-    assert rep["risk_config"]["version"] == 4 and rep["gate"]["confident_score"] == 0.9
+    assert rep["risk_config"]["version"] >= 4 and rep["gate"]["confident_score"] == 0.9
     assert "không phải chất lượng phát hiện" in rep["note"]
 
 

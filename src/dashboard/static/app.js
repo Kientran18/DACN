@@ -77,7 +77,7 @@ function riskPanel(r) {               // giải thích đầy đủ: thành ph�
     h("h3", { text: "Thành phần" }),
     r.components.length ? table([{ key: "category", label: "Cơ chế" }, { key: "label", label: "Nguồn", wrap: true },
       { label: "Điểm gốc", render: (c) => fmt(c.base_points) }, { label: "Trọng số", render: (c) => fmt(c.weight) },
-      { label: "Điểm", render: (c) => c.included ? fmt(c.points) : badge("không tính", "warn") }, { key: "reason", label: "Lý do", wrap: true }], r.components)
+      { label: "Điểm", render: (c) => !c.included ? badge("không tính", "warn") : c.duplicate_of ? badge("trùng rule (0)", "warn") : fmt(c.points) }, { key: "reason", label: "Lý do", wrap: true }], r.components)
       : empty("Không có tín hiệu nào được tính cho chủ thể này."),
     h("h3", { text: "Chưa đánh giá" }),
     r.not_evaluated.length ? h("ul", {}, r.not_evaluated.map((x) => h("li", { text: x.source + ": " + x.reason }))) : h("p", { class: "muted", text: "không có" }),
