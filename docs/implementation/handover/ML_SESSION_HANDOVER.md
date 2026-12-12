@@ -54,7 +54,7 @@ Hướng đã chọn: **Hướng B** = bộ phân loại PE tĩnh huấn luyện
 - Ngưỡng cho DACN phải đo trên tệp lành tính của VM; thời gian mỗi tệp và RAM trên VM 2 GB chưa đo. Chưa có phép đo ML nào trên Windows.
 - `DetectionResult`, hợp đồng dữ liệu của điểm ML, phạm vi "static scoring" cần Cyber/Data duyệt. Tệp không đọc được ⇒ `INSUFFICIENT_TELEMETRY`.
 - Đã quyết định: `lightgbm` và phụ thuộc ML nằm ở `requirements-ml.txt` (tùy chọn), **không** thêm vào `requirements.txt`. Cài `thrember` từ GitHub theo hướng dẫn EMBER2024 (chưa thử trên Windows; `oscrypto` từng lỗi với OpenSSL 3.x trên Kaggle).
-- Win32 và các loại khác (APK, ELF, PDF) chưa huấn luyện.
+- Win32: từ 2026-12-12 dùng mô hình công bố của tác giả (`models/ember2024/win32/`, xem `ML_EMBER2024_MODELS.md` mục 1 và 3.1); DACN vẫn chưa tự train Win32. Các loại khác (APK, ELF, PDF) chưa có.
 - Có hai module "static" riêng: `detection/ml/static_scorer.py` (điểm ML cho PE) và `src/static_analysis/` của BuiCuongTuan (hash/entropy/header PE/pattern, candidate review, `DACN-STATIC-001`). Chưa phối hợp: khác thư mục gốc được phép đọc (`allowed_dirs` mặc định rỗng so với `<EDR_HOME>/lab`), khác kiểu kết quả. Cần thống nhất trước khi nối điểm ML vào engine.
 - Hướng A (mô hình hành vi trên Silver/`gold_process_features`) chờ dữ liệu lành tính từ VM và hợp đồng đặc trưng ML-T01 từ nhóm Data (backlog ML-T01..T07 trong `docs/implementation/EDR_TASK_BACKLOG.md`).
 - Phần việc ngoài ML người dùng phải tự làm trên Windows VM: xem `docs/implementation/EDR_INSTALL_GUIDE.md` và `docs/implementation/handover/USER_GUIDE.md`.

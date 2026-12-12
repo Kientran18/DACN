@@ -18,7 +18,7 @@ detection/ml/runner.py: đọc config/ml-detectors.yaml, chạy sau mỗi vòng 
 
 - Chỉ chấm ảnh tiến trình (Silver Event 1) có đường dẫn nằm trong `static_pe.allowed_dirs`, ví dụ thư mục lab. Ngoài phạm vi thì không chấm, và risk ghi `NOT_SCORED`.
 - Hàm chấm byte **hiện tại** trên đĩa. Nếu Silver có `file_sha256` khác hash hiện tại thì ghi `INSUFFICIENT_TELEMETRY / HASH_MISMATCH_CURRENT_BYTES`, không gán điểm của tệp khác cho sự kiện cũ. Nếu Silver không có hash thì explanation ghi `identity: CURRENT_BYTES_ONLY`.
-- Thiếu `lightgbm` hoặc `thrember` cho ra `INSUFFICIENT_TELEMETRY / DEPENDENCY_MISSING`. Các lý do khác giữ nguyên như `static_scorer` (`NOT_PE`, `NO_MODEL_FOR_KIND` cho Win32, `FILE_TOO_LARGE`…).
+- Thiếu `lightgbm` hoặc `thrember` cho ra `INSUFFICIENT_TELEMETRY / DEPENDENCY_MISSING`. Các lý do khác giữ nguyên như `static_scorer` (`NOT_PE`, `NO_MODEL_FOR_KIND` khi thiếu thư mục mô hình của loại tệp, `FILE_TOO_LARGE`…).
 - Mỗi vòng chấm tối đa 200 tệp. Con số này là giá trị tạm, chưa đo I/O trên VM.
 - Số AUC 0,998 và 0,999 của mô hình EMBER2024 **đo trên EMBER2024, không phải chất lượng phát hiện của DACN** ([ML_EMBER2024_MODELS.md](ML_EMBER2024_MODELS.md)).
 

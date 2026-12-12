@@ -1,20 +1,23 @@
-# Mô hình PE tĩnh EMBER2024 (Dot_Net, Win64) — trạng thái NHÁP
+# Mô hình PE tĩnh EMBER2024 (Dot_Net, Win64 tự train; Win32 của tác giả) — trạng thái NHÁP
 
 > **Trạng thái:** `DRAFT_CHUA_DUYET`. Chưa được Cyber hoặc Data duyệt; chưa nối vào Detection Engine; không kích hoạt response.
 > Số liệu bên dưới **chỉ phản ánh dữ liệu EMBER2024**, **không phải chất lượng phát hiện của DACN**.
 
 ## 1. Đây là gì
 
-Hai bộ phân loại LightGBM nhị phân (độc hại / lành tính) cho tệp PE tĩnh, huấn luyện trên tập công khai EMBER2024 (Hugging Face `joyce8/EMBER2024`, apache-2.0; bài báo arXiv 2506.05074). Mỗi loại tệp có một mô hình riêng, theo cách tác giả EMBER2024 làm.
+Ba bộ phân loại LightGBM nhị phân (độc hại / lành tính) cho tệp PE tĩnh, cùng đặc trưng EMBER2024 (`thrember-v3-2568`). Mỗi loại tệp có một mô hình riêng, theo cách tác giả EMBER2024 làm.
 
-| Thư mục | Loại tệp | Số dòng train | File mô hình |
-|---|---|---|---|
-| `models/ember2024/dotnet/` | .NET | 468.000 | `ember2024_dotnet.txt` |
-| `models/ember2024/win64/` | PE 64-bit | 936.000 | `ember2024_win64.txt` |
+| Thư mục | Loại tệp | Nguồn | Số dòng train | File mô hình |
+|---|---|---|---|---|
+| `models/ember2024/dotnet/` | .NET | **DACN tự train** trên Hugging Face `joyce8/EMBER2024` (apache-2.0) | 468.000 | `ember2024_dotnet.txt` |
+| `models/ember2024/win64/` | PE 64-bit | **DACN tự train** | 936.000 | `ember2024_win64.txt` |
+| `models/ember2024/win32/` | PE 32-bit | **Mô hình công bố của tác giả EMBER2024**, `joyce8/EMBER2024-benchmark-models` commit `e5b945dd`, apache-2.0, lấy nguyên vẹn | không rõ (tác giả train) | `EMBER2024_Win32.model` |
 
-Win32 **chưa** huấn luyện (lần chạy trên Kaggle bị hệ tệp chuyển sang chỉ-đọc giữa chừng).
+**Quyết định (người dùng, 2026-12-12):** dùng mô hình tự train cho Dot_Net và Win64, dùng mô hình của tác giả cho Win32 vì Win32 chưa train được trên Kaggle (hệ tệp chuyển sang chỉ-đọc giữa chừng, xem `handover/ML_SESSION_HANDOVER.md`). Căn cứ so sánh ở mục 3.1. Quyết định này chưa được Cyber/Data review.
 
-Mỗi thư mục gồm: mô hình dạng text của LightGBM, `model_card.json`, `report_*.json`, `lgbm_config.json`, `pip_freeze_*.txt`.
+Thư mục `dotnet/` và `win64/` gồm: mô hình dạng text của LightGBM, `model_card.json`, `report_*.json`, `lgbm_config.json`, `pip_freeze_*.txt`. Thư mục `win32/` chỉ có tệp mô hình gốc, `model_card.json` (ghi nguồn, commit, giấy phép) và `README.md`; **không có `report_win32.json`** vì DACN không train và không có số đánh giá riêng cho mô hình này.
+
+Hệ quả cần nhớ: hai nhóm mô hình có **nguồn gốc khác nhau**. Điểm của tệp Win32 và Win64 không nhất thiết so sánh được với nhau; ngưỡng (khi có) nên đo riêng cho từng loại.
 
 ## 2. Cách huấn luyện (để tái lập)
 
@@ -39,6 +42,24 @@ Mỗi thư mục gồm: mô hình dạng text của LightGBM, `model_card.json`,
 - Tập test **cân bằng 50/50**. Precision và recall ở ngưỡng 0,5 sẽ **không** giữ nguyên khi tệp độc hại hiếm như trên máy thật.
 - AUC trên validation ngẫu nhiên cao hơn AUC test tách theo thời gian (Win64 khoảng 0,9999 so với 0,9989): mô hình kém đi nhẹ với mẫu mới hơn.
 - Ngưỡng ở bảng chỉ đúng với EMBER2024. Ngưỡng cho DACN phải đo trên tệp lành tính của VM.
+
+### 3.1. So sánh tự train và tác giả trên tệp lành tính của một máy Windows (người dùng chạy, gửi 2026-12-11)
+
+- Tập: 1.063 tệp PE lấy từ thư mục hệ thống, thư mục 32-bit trên Windows 64-bit, Program Files và thư mục .NET của **một máy**; coi là lành tính theo thư mục, **chưa xác minh từng tệp**. Chạy **một lần**. Công cụ so sánh nằm ngoài repo.
+- Không tệp nào được xếp loại `dotnet` trong lần chạy này (tệp ở thư mục .NET được xếp vào win32/win64), nên **mô hình Dot_Net chưa được so sánh**; chọn mô hình tự train cho Dot_Net là theo quyết định của người dùng, không dựa trên số đo.
+- 6 tệp vượt giới hạn kích thước (`FILE_TOO_LARGE`), không chấm.
+
+| Win64 (549 tệp, cả hai đều chấm) | Tự train | Tác giả |
+|---|---|---|
+| p50 / p90 / p99 | 0,0003 / 0,004 / 0,317 | 0,0003 / 0,006 / 0,400 |
+| Điểm cao nhất | 0,830 | 0,674 |
+| Tỷ lệ ≥ 0,5 | 4/549 (0,73%) | 5/549 (0,91%) |
+| Tỷ lệ ≥ 0,9 | 0 | 0 |
+
+- Hai mô hình cùng kết luận ở 99,8% số tệp tại ngưỡng 0,5; chênh điểm trung bình 0,0055. Chênh lệch 1 tệp **không có ý nghĩa thống kê** (khoảng tin cậy 95% xấp xỉ 0,3–1,9% và 0,4–2,1%).
+- Win32 (508 tệp): chỉ mô hình tác giả chấm được; p99 0,092, cao nhất 0,956; 1/508 tệp ≥ 0,5 (cũng ≥ 0,9).
+- Các tệp ≥ 0,5 là **ứng viên báo nhầm** nếu đúng là lành tính; chưa kiểm tra chữ ký số.
+- Đọc đúng: chỉ đo được báo nhầm trên tệp được cho là lành tính, **không đo khả năng phát hiện**, **không phải chất lượng phát hiện của DACN**, chưa đủ để chọn ngưỡng.
 
 ## 4. Cách nạp (qua `src/detection/ml/loader.py`)
 
@@ -65,7 +86,7 @@ Test: `tests/detection/test_ember2024_models.py` (cần `lightgbm`; thiếu thì
 
 - **Bộ chấm điểm tĩnh:** đã có bản NHÁP chạy theo yêu cầu ở `src/detection/ml/static_scorer.py` (mục 5.1). **Từ 2026-11-25**, bộ chấm điểm được nối vào luồng như nguồn tín hiệu tùy chọn `ML_STATIC` (`src/detection/ml/static_signal.py`, tắt mặc định). Kết quả lưu ở `_ml_signals` và chỉ góp vào điểm rủi ro, không tạo `DetectionResult` hay alert ([ML_SIGNALS.md](ML_SIGNALS.md)). Đường trích đặc trưng thật (`thrember`) vẫn chưa được chạy.
 - **Ngưỡng cho DACN** đo trên tệp lành tính của VM; thời gian mỗi tệp và RAM trên VM 2 GB chưa đo. Mọi số đo trên Windows chưa có.
-- Win32, mô hình khác (APK, ELF, PDF) chưa huấn luyện.
+- DACN chưa tự train Win32 (đang dùng mô hình của tác giả); mô hình khác (APK, ELF, PDF) chưa có.
 - `DetectionResult`, hợp đồng dữ liệu của điểm ML và phạm vi "static scoring" cần Cyber/Data duyệt.
 - Tệp không đọc được hoặc loại không hỗ trợ ⇒ `INSUFFICIENT_TELEMETRY`, không điền điểm giả.
 - Điểm ML chỉ để tăng rủi ro, **không kích hoạt response**.
@@ -75,7 +96,7 @@ Test: `tests/detection/test_ember2024_models.py` (cần `lightgbm`; thiếu thì
 
 - Dùng: `PYTHONPATH=src python -m detection.ml.static_scorer <file> --allow-dir <thư mục>`; hoặc `StaticScorer(StaticScorerConfig(...)).score_file(path)`.
 - Chỉ đọc tệp trong `allowed_dirs` (mặc định rỗng = từ chối), kiểm tra sau `resolve()`; không thực thi tệp; giới hạn `max_bytes` (64 MiB là giá trị tạm, chưa đo trên VM).
-- Chọn mô hình theo header PE: có CLR → `dotnet`; PE32+ → `win64`; PE32 → `win32` (chưa có mô hình ⇒ `NO_MODEL_FOR_KIND`).
+- Chọn mô hình theo header PE: có CLR → `dotnet`; PE32+ → `win64`; PE32 → `win32` (mô hình của tác giả, từ 2026-12-12). Thư mục mô hình của một loại vắng mặt ⇒ `NO_MODEL_FOR_KIND`; có nhưng hỏng (thiếu card, sai hash, sai schema) ⇒ `MODEL_REJECTED`.
 - Không chấm được ⇒ `INSUFFICIENT_TELEMETRY` kèm `reason` (`DIR_NOT_ALLOWED`, `FILE_UNREADABLE`, `FILE_TOO_LARGE`, `NOT_PE`, `NO_MODEL_FOR_KIND`, `MODEL_REJECTED`, `DEPENDENCY_MISSING`, `FEATURE_EXTRACTION_FAILED`, `FEATURE_DIM_MISMATCH`, `SCORING_FAILED`); không điền điểm giả.
 - Kết quả là dataclass nội bộ `StaticScoreResult`, **chưa phải `DetectionResult`**; `triggers_response` luôn `False`; `threshold` mặc định `None` (chưa có ngưỡng cho DACN).
 - Test: `tests/detection/test_static_scorer.py` dùng PE synthetic, bộ trích đặc trưng và predictor giả (không cần `lightgbm`/`thrember`). Chưa kiểm chứng đường `thrember` thật và chưa đo thời gian/RAM trên VM.
@@ -83,5 +104,5 @@ Test: `tests/detection/test_ember2024_models.py` (cần `lightgbm`; thiếu thì
 
 ## 6. Nguồn và giấy phép
 
-- Dữ liệu và mã đặc trưng: EMBER2024 / `thrember` (FutureComputing4AI), giấy phép apache-2.0. Mô hình tham chiếu công bố sẵn của tác giả: `joyce8/EMBER2024-benchmark-models` (không dùng ở đây).
+- Dữ liệu và mã đặc trưng: EMBER2024 / `thrember` (FutureComputing4AI), giấy phép apache-2.0. Mô hình Win32 là mô hình công bố sẵn của tác giả: `joyce8/EMBER2024-benchmark-models`, tệp `EMBER2024_Win32.model`, commit `e5b945dd90e1a1a1ec0cc07b3a17b52e9ba2d0c2`, apache-2.0, giữ nguyên không sửa (sha256 trong `models/ember2024/win32/model_card.json`).
 - Không có mã độc thật trong repo; dữ liệu train không được đưa vào repo.
