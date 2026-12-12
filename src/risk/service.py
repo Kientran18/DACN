@@ -113,11 +113,30 @@ class RiskService:
         return rows
 
     # -- dựng thành phần --------------------------------------------------------------------
+    def _defender_sigma_group(self, rule_id: str) -> Optional[str]:
+        """Rule Sigma logsource windefend (v7): trả rule_id của rule Defender DACN có chung Event ID để gộp; rule Sigma
+        windefend không khớp rule DACN nào thì tự làm nhóm của nó. Không phải rule Sigma Defender: None."""
+        if not self.cfg.data["sigma_defender_as_external_av"]:
+            return None
+        ls = ((self.rules.get(rule_id) or {}).get("sigma") or {}).get("dacn_logsource") or {}
+        if ls.get("kind") != "defender":
+            return None
+        ids = set(ls.get("event_ids") or [])
+        for rid in sorted(self.rules):
+            r = self.rules[rid]
+            if r.get("type") == "sigma" or not str(r.get("detection_source") or "").startswith("EXTERNAL_"):
+                continue
+            if any(ids & set(se.get("event_ids") or []) for se in (r.get("source_events") or [])):
+                return rid
+        return rule_id
+
     def _category(self, a: dict) -> str:
         if a["rule_id"] == STATIC_RULE_ID:
             return "STATIC"
         if (a["detection_source"] or "").startswith("EXTERNAL_"):
             return "EXTERNAL_AV"
+        if self._defender_sigma_group(a["rule_id"]):
+            return "EXTERNAL_AV"        # v7: Sigma windefend phản ánh Defender, gộp với rule Defender của DACN
         if a["detection_source"] == "SIGMA" or (self.rules.get(a["rule_id"]) or {}).get("type") == "sigma":
             return "SIGMA"
         if a["detection_source"] == "IOC" or (self.rules.get(a["rule_id"]) or {}).get("type") == "ioc":
@@ -133,6 +152,7 @@ class RiskService:
         comps, insufficient = [], []
         for a in alerts:
             cat = self._category(a)
+            dgroup = self._defender_sigma_group(a["rule_id"])
             excl = _EXCLUDED_ALERT.get(a["status"], "")
             if not excl and cat == "STATIC":
                 excl = _EXCLUDED_CANDIDATE.get(cand.get(a["alert_id"]), "")
@@ -140,8 +160,11 @@ class RiskService:
                                    label=f"{a['rule_id']} v{a['rule_version']} {a['rule_name']}", severity=a["severity"],
                                    included=not excl, exclude_reason=excl,
                                    allowlist_reason=allow.get(a["process_guid"], ""), observed_at=a["last_seen_utc"],
-                                   hostname=a["hostname"], process_guid=a["process_guid"], group_key=a["rule_id"],
-                                   details={"status": a["status"], "coverage_status": a["coverage_status"]}))
+                                   hostname=a["hostname"], process_guid=a["process_guid"],
+                                   group_key=dgroup or a["rule_id"],
+                                   details={"status": a["status"], "coverage_status": a["coverage_status"],
+                                            **({"risk_group": f"Sigma windefend gộp với {dgroup} (cùng Event ID Defender; "
+                                                              "cấu hình rủi ro v7)"} if dgroup else {})}))
         for s in signals:
             if s["detector"] not in ML_CATEGORIES or not self.ml_enabled[s["detector"]]:
                 continue        # detector đang tắt: tín hiệu cũ (nếu có) không được tính

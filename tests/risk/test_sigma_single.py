@@ -29,9 +29,9 @@ def vm_step3():
 
 
 def test_config_v6_enables_sigma_single(cfg):
-    assert cfg.version == 6 and cfg.status == "heuristic_uncalibrated"
+    assert cfg.version >= 6 and cfg.status == "heuristic_uncalibrated"
     assert cfg.data["sigma_single_per_subject"] is True
-    assert cfg.data["changelog"][-1]["version"] == 6
+    assert any(e["version"] == 6 for e in cfg.data["changelog"])
 
 
 def test_vm_case_reg_run_is_medium_not_high(cfg):

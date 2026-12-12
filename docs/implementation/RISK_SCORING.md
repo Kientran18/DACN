@@ -1,6 +1,6 @@
 # Chấm điểm rủi ro tổng hợp (Risk Scoring) — thiết kế và hiện thực
 
-> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Cấu hình hiện tại **v6** (2026-12-12: cổng tin cậy ML ở v4, mục 3.1; gộp alert theo `rule_id` ở v5, mục 3.3; một alert Sigma mỗi chủ thể ở v6, mục 3.6). Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
+> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Cấu hình hiện tại **v7** (2026-12-12: cổng tin cậy ML ở v4, mục 3.1; gộp alert theo `rule_id` ở v5, mục 3.3; một alert Sigma mỗi chủ thể ở v6, mục 3.6; Sigma windefend gộp với rule Defender ở v7, mục 3.7). Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -155,9 +155,23 @@ Căn cứ lượt VM ở mục 3.5: nhiều rule Sigma cộng đồng thường 
 | Bước 3 trên VM: DET-003 + 3 rule Sigma về khóa Run | 65 high | 50 medium |
 | DET-001 + một rule Sigma | 50 medium | 50 medium |
 
-Chưa xử lý: phát hiện Defender vẫn được tính hai lần nếu rule Sigma `Windows Defender Threat Detected` cũng bật (DET-201 ở `EXTERNAL_AV`, Sigma ở `SIGMA`). Đặt `sigma_single_per_subject: false` (tăng `version`) để quay lại v5.
+Đặt `sigma_single_per_subject: false` (tăng `version`) để quay lại v5. Phát hiện Defender bị tính hai lần (DET-201 và Sigma windefend) được xử lý ở v7, mục 3.7.
 
 **Hostname không phân biệt hoa thường (2026-12-12):** validator Sysmon lưu hostname viết HOA, validator kênh Defender/PowerShell giữ nguyên `Computer`. Chủ thể host của điểm rủi ro và phần nối tiến trình (`src/alerts/process_link.py`) giờ so khớp hostname không phân biệt hoa thường, nên máy có tên chữ thường không bị tách thành hai host. Dữ liệu đã lưu không đổi; quy tắc chuẩn hóa hostname (D-07) vẫn chờ duyệt. Tên dạng FQDN và tên ngắn vẫn được coi là hai host khác nhau.
+
+### 3.7. Rule Sigma windefend gộp với rule Defender của DACN (từ v7, 2026-12-12, người dùng duyệt)
+
+Rule Sigma có logsource `windefend` cũng chỉ phản ánh phát hiện của Microsoft Defender, giống DET-201/202. Đến v6 chúng nằm ở nhóm `SIGMA`, nên cùng một sự kiện bị tính hai lần (lượt VM: EICAR sinh DET-201 và Sigma `Windows Defender Threat Detected`). Từ v7 (`sigma_defender_as_external_av: true`):
+- Alert của rule Sigma có `dacn_logsource.kind = defender` được xếp vào nhóm `EXTERNAL_AV`.
+- `group_key` của alert đó là rule Defender của DACN có chung Event ID (giao Event ID trong `source_events`), suy ra lúc chạy, không ghi cứng rule_id. Với manifest hiện tại: `Windows Defender Threat Detected` (1116/1117) gộp với DACN-DET-201, `Windows Defender Real-time Protection Disabled` (5001) gộp với DACN-DET-202. Rule Sigma windefend không khớp rule DACN nào thì tự làm nhóm riêng trong `EXTERNAL_AV`.
+- Gộp theo `rule_dedup` (v5): chỉ tính alert điểm cao nhất. Thành phần có `details.risk_group` giải thích việc gộp.
+
+| Tình huống (host) | v6 | v7 |
+|---|---|---|
+| EICAR: DET-201 medium + Sigma Threat Detected high | 25 + 40 + thưởng 10 = 75 high | 45 medium |
+| DET-202 high (5001) + Sigma RTP Disabled high | 45 + 40 + 10 = 95 critical | 45 medium |
+
+**Lưu ý:** khi gộp vẫn giữ alert điểm cao nhất, nên level `high` của rule Sigma thay cho severity `medium` cố định của DET-201 (DET-201 chưa có bảng ánh xạ Severity Name của Defender, w8 D6). Phụ thuộc `rule_dedup: true`; nếu tắt `rule_dedup`, hai alert cùng ở `EXTERNAL_AV` và cộng dồn tới trần 60. Đặt `sigma_defender_as_external_av: false` (tăng `version`) để quay lại v6.
 
 ## 4. Cấu hình có phiên bản
 
@@ -171,6 +185,7 @@ Tệp `config/risk-scoring.yaml`:
 - v4 (2026-12-12): thêm khóa `ml_gate` (cổng tin cậy ML, mục 3.1), trần nhóm ML 12 → 30/20; người dùng duyệt phương án M3 với `ml_only_cap` 59. Tệp thiếu `ml_gate` bị loader từ chối.
 - v5 (2026-12-12): thêm khóa `rule_dedup` (mục 3.3) và giảm thưởng theo allowlist; người dùng duyệt phương án A. Tệp thiếu `rule_dedup` bị loader từ chối.
 - v6 (2026-12-12): thêm khóa `sigma_single_per_subject` (mục 3.6); người dùng duyệt phương án S-a. Tệp thiếu khóa này bị loader từ chối.
+- v7 (2026-12-12): thêm khóa `sigma_defender_as_external_av` (mục 3.7); người dùng duyệt. Tệp thiếu khóa này bị loader từ chối.
 - Đổi giá trị: sửa tệp, tăng `version`, thêm dòng `changelog` (ngày, lý do), chạy `python -m pytest -q tests/risk` rồi khởi động lại core/API. Đây là quy trình kiểm soát thay đổi theo NIST SP 800-128 (xem [NIST_MAPPING.md](NIST_MAPPING.md)).
 
 ## 5. Lưu trữ và luồng
@@ -201,6 +216,7 @@ Tệp `config/risk-scoring.yaml`:
 | `tests/detection/test_measure_ml_static_benign.py` (2026-12-12) | Script đo báo nhầm: đếm, gộp theo sha256, không lộ đường dẫn, mã thoát khi thiếu phụ thuộc (PE synthetic, predictor giả) |
 | `tests/risk/test_rule_dedup.py` (2026-12-12) | Gộp theo `rule_id`: giữ alert điểm cao nhất, không chọn alert FALSE_POSITIVE, rule khác nhau vẫn cộng, trường hợp nhiễu VM, thưởng nhân allowlist, tắt được bằng cấu hình |
 | `tests/risk/test_sigma_single.py` (2026-12-12) | Một alert Sigma mỗi chủ thể: trường hợp VM bước 3 ra 50 medium, giữ alert Sigma điểm cao nhất, Sigma vẫn cộng với rule DACN, tắt được bằng cấu hình |
+| `tests/risk/test_sigma_defender.py` (2026-12-12) | Sigma windefend vào `EXTERNAL_AV`, EICAR chỉ tính một lần, RTP disabled gộp với DET-202, Sigma khác vẫn ở `SIGMA`, tắt được bằng cấu hình |
 | `tests/risk/test_risk_report.py` (2026-12-12) | Báo cáo trên DB thật: so sánh cấu hình, ma trận chuyển mức, không lộ hostname/GUID, mở DB chỉ đọc, lỗi rõ khi thiếu DB |
 | `tests/risk/test_risk_service.py` | Gom từ alerts, `_ml_signals`, coverage_gaps, candidate, allowlist; cửa sổ host theo thời gian dữ liệu; sắp xếp; kiểm tra tĩnh "không response" |
 | `tests/api/test_risk_api.py` | Cần token, chỉ đọc, 404, 422, không tạo `response_actions` |

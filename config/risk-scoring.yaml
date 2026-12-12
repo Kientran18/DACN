@@ -2,7 +2,7 @@
 # khởi đầu do Software đề xuất, chưa đo trên dữ liệu có nhãn của DACN, chưa được Cyber/Data duyệt.
 # Đổi bất kỳ giá trị nào phải tăng `version` và ghi lý do vào `changelog` (kiểm soát thay đổi theo NIST SP 800-128).
 # Điểm rủi ro KHÔNG BAO GIỜ kích hoạt response; chỉ dùng để sắp xếp ưu tiên điều tra.
-version: 6
+version: 7
 status: heuristic_uncalibrated
 changelog:
   - {version: 1, date: "2026-11-25", reason: "giá trị khởi đầu, chưa hiệu chỉnh"}
@@ -11,6 +11,7 @@ changelog:
   - {version: 4, date: "2026-12-12", reason: "cổng tin cậy ML (phương án M3): điểm < 0.5 → 0, 0.5–0.9 tăng tuyến tính tới ml_max_points, ≥ 0.9 → confident_points (ML_STATIC 30, ML_BEHAVIOR 20) và được tính là cơ chế độc lập khi cộng thưởng; riêng ML tối đa 59 (dưới ngưỡng high). Mục đích: để tín hiệu ML tự tin (ví dụ mã độc chưa có rule/chữ ký) tự lên medium. Ngưỡng 0.5/0.9 và điểm 30/20 là heuristic, chưa đo trên VM; người dùng duyệt 2026-12-12"}
   - {version: 5, date: "2026-12-12", reason: "phương án A: trong một chủ thể, mỗi rule_id chỉ tính alert có điểm cao nhất (alert trùng rule vẫn liệt kê, 0 điểm, có lý do) để nhiễu lặp lại của một rule không đẩy điểm lên high (quan sát VM 2026-11-28: 5 DET-203 do Import-Module, 11 DET-202 do 5007); thưởng đa dạng nhân allowlist_factor khi mọi thành phần được tính đều thuộc tiến trình trong allowlist; người dùng duyệt 2026-12-12"}
   - {version: 6, date: "2026-12-12", reason: "phương án S-a: trong một chủ thể chỉ tính MỘT alert Sigma (điểm cao nhất) vì nhiều rule Sigma cộng đồng thường cùng bắt một hành vi; lượt chạy Windows 10 VM 2026-12-12: một reg add vào khóa Run sinh DET-003 + 3 rule Sigma, tiến trình lên 65 high (v6: 50 medium); người dùng duyệt 2026-12-12"}
+  - {version: 7, date: "2026-12-12", reason: "rule Sigma logsource windefend xếp vào nhóm EXTERNAL_AV và gộp với rule Defender của DACN bắt cùng Event ID (Threat Detected với DACN-DET-201, Real-time Protection Disabled với DACN-DET-202), vì cùng phản ánh một phát hiện của Defender; lượt VM 2026-12-12: EICAR sinh DET-201 và Sigma Threat Detected, bị tính hai lần; người dùng duyệt 2026-12-12"}
 # Điểm gốc của một alert theo severity mà rule gán (rule là nguồn sự thật về severity).
 severity_points: {low: 10, medium: 25, high: 45, critical: 70}
 # Điểm tối đa của tín hiệu ML ở VÙNG MƠ HỒ [min_score, confident_score): tăng tuyến tính từ 0 tới giá trị này.
@@ -43,6 +44,11 @@ rule_dedup: true
 # Phương án S-a (v6): trong một chủ thể chỉ tính MỘT alert Sigma (điểm cao nhất), bất kể rule Sigma nào; các alert Sigma
 # khác hiện với 0 điểm và lý do. Căn cứ: lượt VM 2026-12-12 (RISK_SCORING.md mục 3.5).
 sigma_single_per_subject: true
+# v7: rule Sigma có logsource windefend (phản ánh Microsoft Defender) được xếp vào nhóm EXTERNAL_AV và gộp (rule_dedup) với
+# rule Defender của DACN có chung Event ID: Threat Detected (1116/1117) với DACN-DET-201, Real-time Protection Disabled
+# (5001) với DACN-DET-202. Khi gộp vẫn giữ alert điểm cao nhất, nên level high của Sigma có thể thay severity medium
+# của DET-201.
+sigma_defender_as_external_av: true
 # Hash ảnh tiến trình nằm trong allowlist cục bộ: nhân điểm các thành phần của tiến trình đó với hệ số này.
 # Từ v5: nếu MỌI thành phần được tính đều bị nhân hệ số này thì thưởng đa dạng cũng nhân theo.
 allowlist_factor: 0.3

@@ -52,6 +52,6 @@ def test_config_without_sigma_rejected(tmp_path):
 
 def test_service_maps_sigma_alert_to_sigma_category(cfg):
     svc = RiskService.__new__(RiskService)
-    svc.rules = {"DACN-SIG-92626ddd": {"type": "sigma"}}
+    svc.rules, svc.cfg = {"DACN-SIG-92626ddd": {"type": "sigma"}}, cfg
     a = {"rule_id": "DACN-SIG-92626ddd", "detection_source": "SIGMA"}
     assert svc._category(a) == "SIGMA"
