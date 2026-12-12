@@ -92,7 +92,7 @@
 | Mối đe dọa | Biện pháp hiện có | Khoảng trống |
 |---|---|---|
 | Lợi dụng response để kết thúc tiến trình hệ thống hoặc xóa tệp hệ thống | Mặc định `dry_run`, hai khóa `mode: execute` + `execute_unlocked: true`; chỉ thao tác trong `lab_dirs`; danh sách `protected_process_names`, `protected_dirs`; `allowed_actions` (`config/response-policy.yaml`, `src/response/policy.py`) | **Response thật chưa từng chạy**; `WinProcessApi` chưa kiểm chứng trên Windows; responder cần quyền đủ để thực thi |
-| Điểm rủi ro, ML hoặc Sigma tự kích hoạt response | `src/risk`, `src/detection/ml` không import `response`, có kiểm tra tĩnh bằng AST (`tests/risk/test_risk_service.py::test_risk_and_ml_never_reach_response`); rule Sigma `alert_only` | Khóa `auto_response` trong policy được đọc nhưng không có code nào dùng (mã nằm ở `experimental/`); dễ gây hiểu nhầm khi đọc cấu hình |
+| Điểm rủi ro, ML hoặc Sigma tự kích hoạt response | `src/risk`, `src/detection/ml` không import `response`, có kiểm tra tĩnh bằng AST (`tests/risk/test_risk_service.py::test_risk_and_ml_never_reach_response`); rule Sigma `alert_only` | Từ 2026-12-12 loader policy từ chối `auto_response.enabled: true` (mã nằm ở `experimental/`, chưa nối vào hệ thống) |
 | Dữ liệu độc hại trong telemetry (command line, tên tệp) gây chèn mã vào dashboard | Dashboard dựng DOM bằng hàm tạo phần tử và gán `text`, không dùng chuỗi HTML; link ngoài chỉ mở khi là `https://` (`src/dashboard/static/app.js`) | Chưa có kiểm thử bảo mật chuyên biệt (fuzz) cho dashboard |
 | Tệp mô hình độc hại chạy mã khi nạp | Không dùng pickle; LightGBM dạng text; kiểm sha256 trước khi nạp (`src/detection/ml/loader.py`) | — |
 | Agent cần quyền cao để đọc Event Log | Tách agent và core; core chạy quyền người dùng thường (`docs/implementation/EDR_TARGET_ARCHITECTURE.md` mục 3) | Agent chạy Administrator trong cách cài hiện tại; chưa thử nhóm Event Log Readers |
@@ -112,4 +112,4 @@
 - Cảnh báo khi cấu hình Sysmon thay đổi (Event 16) và khi agent ngừng heartbeat; xem lại DET-007 khi có nguồn phù hợp.
 - Windows service và watchdog; quota đĩa và retention xóa thật.
 - Kiểm thử bảo mật cho API và dashboard với dữ liệu telemetry độc hại (chuỗi dài, ký tự đặc biệt, HTML).
-- Cho loader policy từ chối hoặc cảnh báo khi `auto_response.enabled: true` mà chưa có mã thực thi.
+- ~~Cho loader policy từ chối hoặc cảnh báo khi `auto_response.enabled: true`~~ (đã làm 2026-12-12).

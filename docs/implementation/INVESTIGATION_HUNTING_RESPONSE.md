@@ -48,7 +48,7 @@ Yêu cầu lấy từ `docs/scope/phase-1-scope.md` (mục "Threat Hunting cơ b
 | Filter by process | `/events?process_guid=`, `image_path=`; `/investigation/process-search` | **Có** (L) |
 | Filter by hash | `/events?sha256=` (chỉ cho process và file); `/investigation/process-search?sha256=` | **Có** (L) |
 | Filter by time | `/events?since=&until=` | **Có** (L) |
-| Filter by severity | Alert có trường `severity`; `/risk/subjects?min_level=` lọc theo mức rủi ro | **Một phần**: `GET /alerts` **chưa có** tham số lọc `severity` |
+| Filter by severity | Alert có trường `severity`; `/risk/subjects?min_level=` lọc theo mức rủi ro | **Có** (2026-12-12): `GET /alerts?severity=low\|medium\|high\|critical`, kết hợp được với `status`, `source`; dashboard trang Alerts có ô lọc Severity |
 | Filter by rule | `GET /detections?rule_id=&outcome=` (kết quả phát hiện) | **Một phần**: `GET /alerts` **chưa có** tham số lọc `rule_id` |
 
 ### 3.2. Các giả thuyết hunting định sẵn
@@ -88,7 +88,7 @@ Vòng đời hành động (`src/response/actions.py`): `REQUESTED → APPROVED 
 4. **Chế độ**: chỉ `execute` khi `mode: execute` **và** `execute_unlocked: true`; ngược lại luôn `dry_run`.
 5. **Kiểm tra mục tiêu** (`src/response/policy.py`): PID hệ thống bảo vệ, chính tiến trình EDR, tên tiến trình bảo vệ (lsass, csrss, svchost, msmpeng, python…), thư mục bảo vệ (`%SystemRoot%`, `%ProgramFiles%`), và **phải nằm trong `lab_dirs`**. Lúc thực thi, backend kiểm lại danh tính: PID bị tái sử dụng hoặc ảnh khác thì trả `X-IDENTITY_MISMATCH`; hash tệp khác kỳ vọng thì `X-HASH_MISMATCH` (`src/response/backends/local.py`).
 6. **Rollback**: quarantine lưu đường dẫn gốc và sha256 để khôi phục; whitelist có hành động đảo ngược.
-7. **Không có đường tự động**: điểm rủi ro, ML và rule Sigma không gọi response (kiểm tra tĩnh bằng AST). Khóa `auto_response` trong policy được đọc nhưng không có code dùng.
+7. **Không có đường tự động**: điểm rủi ro, ML và rule Sigma không gọi response (kiểm tra tĩnh bằng AST). Từ 2026-12-12 loader policy **từ chối** `auto_response.enabled: true` (mã tự phản ứng ở `experimental/`, chưa nối vào hệ thống).
 
 Mức bằng chứng: L (backend giả, `tests/response/`). **Chưa từng thực thi hành động thật trên Windows.**
 

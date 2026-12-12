@@ -5,10 +5,10 @@
 
 ## Môi trường chạy
 
-- Thời điểm (UTC): 2026-11-28T14:17:20Z · thời lượng: 85.8 s
-- Commit: `0bc2a3b` (cây làm việc có thay đổi chưa commit)
-- Python 3.13.18 · Linux 6.18.44-fc-v880
-- Thư viện: pytest 9.1.1, duckdb 2.0.1, fastapi 0.165.0, uvicorn 0.54.0, httpx 0.29.0, pydantic 2.13.5, PyYAML 6.0.3, jsonschema 4.26.0
+- Thời điểm (UTC): 2026-12-12T13:46:29Z · thời lượng: 112.0 s
+- Commit: `9528f7c` (cây làm việc có thay đổi chưa commit)
+- Python 3.13.18 · Linux 6.18.44-fc-v1607
+- Thư viện: pytest 9.1.1, duckdb 2.0.1, fastapi 0.165.1, uvicorn 0.54.0, httpx 0.29.0, pydantic 2.13.5, PyYAML 6.0.3, jsonschema 4.26.0
 - Mức bằng chứng: L (Linux, dữ liệu synthetic/giả lập); W (Windows) chưa chạy
 
 ## Tổng hợp
@@ -487,7 +487,7 @@ PARTIAL = test đạt nhưng catalog ghi rõ phần Expected chưa được ph�
 - **Preconditions:** Repo
 - **Steps:** 1. Kiểm tra liên kết tương đối trong docs/implementation
 - **Expected:** Mọi liên kết tương đối trỏ tới tệp tồn tại
-- **Actual:** 55 liên kết tương đối đã kiểm tra; hỏng: không
+- **Actual:** 61 liên kết tương đối đã kiểm tra; hỏng: không
 - **Chưa phủ:** Chỉ kiểm tra liên kết nội bộ; user guide, hướng dẫn cài đặt chưa được ai làm theo trên VM sạch (AT-35)
 
 ### AT-42 · R-11 · mức L · **PASS**
@@ -706,7 +706,7 @@ PARTIAL = test đạt nhưng catalog ghi rõ phần Expected chưa được ph�
 - **Preconditions:** config/sigma-rules.yaml (mặc định tắt), src/detection/sigma/manifest.yaml (28 rule SigmaHQ @ddf1d4f87fd2)
 - **Steps:** 1. PYTHONPATH=src:poc/sysmon-collector python -m detection.sigma list; 2. python -m detection.sigma check <tệp.yml>
 - **Expected:** 28 rule nạp được, 0 bị loại; rule sai sha256/logsource/field/modifier/condition/keyword/status bị loại đúng mã; trùng rule_id loại mọi bên; mặc định tắt
-- **Actual:** 53 test pytest đạt, 0 lỗi
+- **Actual:** 54 test pytest đạt, 0 lỗi
 - **Evidence (pytest node):**
   - `tests/detection/test_sigma_compiler.py::test_equals_case_insensitive_and_wildcards` → passed
   - `tests/detection/test_sigma_compiler.py::test_question_mark_and_escaped_wildcard` → passed
@@ -746,6 +746,7 @@ PARTIAL = test đạt nhưng catalog ghi rõ phần Expected chưa được ph�
   - `tests/detection/test_sigma_loader.py::test_level_status_and_mitre_mapping` → passed
   - `tests/detection/test_sigma_loader.py::test_disabled_config_loads_nothing_but_reports` → passed
   - `tests/detection/test_sigma_loader.py::test_default_config_is_disabled` → passed
+  - `tests/detection/test_sigma_loader.py::test_missing_default_config_means_disabled_but_explicit_missing_is_error` → passed
   - `tests/detection/test_sigma_loader.py::test_config_rejects_unknown_key` → passed
   - `tests/detection/test_sigma_loader.py::test_rules_dir_merge_has_no_collision` → passed
   - `tests/detection/test_sigma_loader.py::test_local_rule_loads` → passed

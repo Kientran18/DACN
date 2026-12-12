@@ -21,7 +21,7 @@
 | L13 | Nối Defender/4104 với tiến trình Sysmon chỉ là suy luận (PID, tên ảnh, vòng đời); cửa sổ 24 giờ heuristic; danh sách ứng viên cắt ở 20 mà không báo | Có thể gắn sai hoặc mơ hồ (`AMBIGUOUS` đã thấy với EICAR theo tên ảnh) | Luôn hiển thị là suy luận; kiểm chứng thêm trên VM |
 | L14 | Rule Sigma: tắt mặc định, bộ biên dịch tự viết chỉ hỗ trợ tập con, chưa chạy trên VM, level chưa hiệu chỉnh | Chưa có số liệu phát hiện; có thể trùng alert với rule DACN | Chạy `SIGMA_VM_GUIDE.md`; review độc lập |
 | L15 | Nhiều quyết định w8 và Sigma do người dùng duyệt thay nhóm Cyber, chưa có review độc lập | Thiết kế chưa qua thẩm định liên nhóm | Mời Cyber/Data review |
-| L16 | Khóa `auto_response` trong `response-policy.yaml` được đọc nhưng không có code dùng (mã ở `experimental/`) | Người đọc cấu hình có thể tưởng bật được tự phản ứng | Ghi chú trong cấu hình hoặc cho loader cảnh báo |
+| L16 | **Đã xử lý 2026-12-12:** loader policy từ chối `auto_response.enabled: true` (mã ở `experimental/`, chưa nối vào hệ thống) và cấu hình ghi chú điều này | Không còn tình trạng tưởng bật được tự phản ứng | — |
 
 ## 2. Phụ thuộc quyết định liên nhóm (chưa được duyệt)
 

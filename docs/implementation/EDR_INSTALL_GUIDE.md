@@ -103,7 +103,12 @@ Remove-Item -Recurse -Force C:\dacn_edr, C:\dacn_venv                # xóa dữ
 ## 9. Kiểm thử trên Linux (không cần Windows)
 ```bash
 pip install -r requirements.txt
-python -m pytest -q            # 690 pass, 2 skipped khi KHÔNG có lightgbm (đo 2026-11-28); một số test cần node + playwright (tự bỏ qua nếu thiếu)
+python -m pytest -q            # số test mới nhất: CLAUDE.md mục 3.1; một số test cần node + playwright (tự bỏ qua nếu thiếu)
+```
+Chạy hệ thống trên Linux (chỉ để thử): `config/response-policy.yaml` dùng biến môi trường của Windows, nên phải đặt giá trị giả, nếu không core dừng với `biến môi trường không có: %SystemRoot%`:
+```bash
+export SystemRoot=/tmp/w ProgramFiles=/tmp/pf TEMP=/tmp/t PUBLIC=/tmp/p
+env 'ProgramFiles(x86)=/tmp/pf86' PYTHONPATH=src:src/pipeline:poc/sysmon-collector python -m edr_ctl start --config <edr.yaml> --agent-input <tệp.xml>
 ```
 
 ## Giới hạn đã biết
