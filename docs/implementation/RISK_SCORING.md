@@ -119,6 +119,23 @@ Ví dụ synthetic (minh họa công thức, không phải số đo):
 
 **Hệ quả đã biết:** ở chủ thể host, cùng một rule trên nhiều tiến trình khác nhau, hoặc nhiều phát hiện Defender **khác nhau** của DACN-DET-201 (mỗi `detection_id` một alert), cũng chỉ tính một lần; số lần xuất hiện vẫn thấy ở `dedup`. Đặt `rule_dedup: false` (tăng `version`) để quay lại cách cộng của v4.
 
+### 3.4. So sánh điểm trên dữ liệu thật của VM (`scripts/risk/risk_report.py`)
+
+Script mở `endpoint_silver.duckdb` ở chế độ **chỉ đọc** (dừng core trước, hoặc dùng bản sao tệp), chạy `RiskService` với nhiều cấu hình và in một báo cáo JSON:
+- theo từng cấu hình: số chủ thể tiến trình/host theo mức, điểm cao nhất và trung vị, số chủ thể bị áp `ml_only_cap`, số chủ thể có gộp rule;
+- ma trận chuyển mức giữa cấu hình đầu ("trước") và cấu hình cuối ("hiện tại");
+- danh sách chủ thể điểm cao: điểm, mức, điểm theo cơ chế, thưởng, rule bị gộp và số lần, theo từng cấu hình;
+- số alert theo `rule_id`.
+
+Báo cáo **không chứa** hostname, `process_guid` hay đường dẫn; chủ thể được thay bằng 12 ký tự đầu của sha256, chỉ để đối chiếu trong cùng báo cáo. `--compare-no-dedup` thêm mốc "trước" là cấu hình hiện tại với `rule_dedup: false`; `--config <tệp>` thêm cấu hình khác (cùng định dạng v5). Không so được trực tiếp với tệp v3/v4 cũ vì loader hiện tại yêu cầu khóa `ml_gate` và `rule_dedup`.
+
+```powershell
+python scripts/risk/risk_report.py --db C:\dacn_edr\silver\endpoint_silver.duckdb --ioc C:\dacn_edr\ioc\ioc.yaml `
+    --compare-no-dedup --out risk_report_vm.json
+```
+
+Đây là so sánh công thức trên dữ liệu **chưa có nhãn**: không phải hiệu chỉnh, không đo độ chính xác.
+
 ## 4. Cấu hình có phiên bản
 
 Tệp `config/risk-scoring.yaml`:
@@ -159,6 +176,7 @@ Tệp `config/risk-scoring.yaml`:
 | `tests/risk/test_ml_gate.py` (2026-12-12) | Cổng tin cậy ML: ba vùng điểm, lý do, thưởng khi ML tự tin, trần chỉ-ML 59, allowlist, kiểm tra cấu hình `ml_gate` |
 | `tests/detection/test_measure_ml_static_benign.py` (2026-12-12) | Script đo báo nhầm: đếm, gộp theo sha256, không lộ đường dẫn, mã thoát khi thiếu phụ thuộc (PE synthetic, predictor giả) |
 | `tests/risk/test_rule_dedup.py` (2026-12-12) | Gộp theo `rule_id`: giữ alert điểm cao nhất, không chọn alert FALSE_POSITIVE, rule khác nhau vẫn cộng, trường hợp nhiễu VM, thưởng nhân allowlist, tắt được bằng cấu hình |
+| `tests/risk/test_risk_report.py` (2026-12-12) | Báo cáo trên DB thật: so sánh cấu hình, ma trận chuyển mức, không lộ hostname/GUID, mở DB chỉ đọc, lỗi rõ khi thiếu DB |
 | `tests/risk/test_risk_service.py` | Gom từ alerts, `_ml_signals`, coverage_gaps, candidate, allowlist; cửa sổ host theo thời gian dữ liệu; sắp xếp; kiểm tra tĩnh "không response" |
 | `tests/api/test_risk_api.py` | Cần token, chỉ đọc, 404, 422, không tạo `response_actions` |
 | `tests/dashboard/test_dashboard_ui.py` | Playwright: cột rủi ro, trang Rủi ro, mục giải thích, trang vẫn hiển thị khi endpoint rủi ro lỗi |
