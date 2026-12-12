@@ -51,3 +51,9 @@ def test_source_filter_and_label(tmp_path):
     assert len(d) + len(n) == len(allv)
     assert c.get("/alerts?source=OTHER").status_code == 422
     assert c.get(f"/alerts/{d[0]['alert_id']}").json()["source_label"] == "Defender"
+    # lọc theo severity (threat hunting theo mức độ nghiêm trọng; audit 2026-12-12)
+    low = c.get("/alerts?severity=low").json()["items"]
+    assert low and all(a["severity"] == "low" for a in low)
+    both = c.get("/alerts?severity=low&source=DACN").json()["items"]
+    assert both and all(a["severity"] == "low" and a["source_label"] == "DACN" for a in both)
+    assert c.get("/alerts?severity=urgent").status_code == 422

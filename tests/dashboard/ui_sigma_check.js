@@ -20,6 +20,11 @@ const out = {};
   out.filter_select_kept = (await page.inputValue("select[name=source]")) === "SIGMA";
   await page.goto(base + "/ui/#/alerts?source=DACN"); await page.waitForTimeout(300); r = await rows();
   out.filter_dacn_excludes_sigma = (await r.allTextContents()).every((t) => !t.includes("DACN-SIG-"));
+  // lọc theo severity (audit 2026-12-12): select giữ giá trị, mọi dòng đúng severity
+  await page.goto(base + "/ui/#/alerts?severity=low"); await page.waitForTimeout(300); r = await rows();
+  const lows = await page.locator("table tbody tr td:first-child").allTextContents();     // cột "Mức" (severity)
+  out.filter_severity_low = (await r.count()) >= 1 && lows.length === (await r.count()) && lows.every((t) => t.trim() === "low");
+  out.filter_severity_select_kept = (await page.inputValue("select[name=severity]")) === "low";
   await page.screenshot({ path: shotDir + "/alerts_sigma.png" });
 
   await page.goto(base + "/ui/#/alerts?source=SIGMA"); r = await rows();

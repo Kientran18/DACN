@@ -258,11 +258,12 @@ async function pageAlerts() {
   const sel = h("select", { name: "status" }, [""].concat(["NEW", "TRIAGED", "INVESTIGATING", "CONFIRMED", "FALSE_POSITIVE", "CLOSED"]).map((s) => h("option", { value: s, text: s || "(tất cả)", selected: s === (f.status || "") })));
   const src = h("select", { name: "source" }, [["", "(tất cả)"], ["DACN", "DACN (rule của DACN)"], ["SIGMA", "Sigma (rule cộng đồng)"], ["DEFENDER", "Defender (phản ánh Microsoft Defender)"]]
     .map(([v, t]) => h("option", { value: v, text: t, selected: v === (f.source || "") })));
-  const form = h("form", { class: "filters", onsubmit: (e) => { e.preventDefault(); location.hash = "#/alerts" + qs({ status: sel.value, source: src.value }); } },
-    h("label", {}, "Trạng thái", sel), h("label", {}, "Nguồn phát hiện", src), h("button", { class: "primary", type: "submit", text: "Lọc" }));
+  const sev = h("select", { name: "severity" }, ["", "low", "medium", "high", "critical"].map((v) => h("option", { value: v, text: v || "(tất cả)", selected: v === (f.severity || "") })));
+  const form = h("form", { class: "filters", onsubmit: (e) => { e.preventDefault(); location.hash = "#/alerts" + qs({ status: sel.value, source: src.value, severity: sev.value }); } },
+    h("label", {}, "Trạng thái", sel), h("label", {}, "Nguồn phát hiện", src), h("label", {}, "Severity", sev), h("button", { class: "primary", type: "submit", text: "Lọc" }));
   const box = h("div"); view.append(form, box);
-  await load(box, async () => { const [d, risks] = await Promise.all([api("/alerts" + qs({ status: f.status, source: f.source, limit: 50 })), riskMap()]); return { d, risks }; }, ({ d, risks }) =>
-    box.append(d.items.length ? alertTable(d.items, risks) : empty(f.status || f.source ? "Không có alert khớp bộ lọc." : "Chưa có alert nào.")));
+  await load(box, async () => { const [d, risks] = await Promise.all([api("/alerts" + qs({ status: f.status, source: f.source, severity: f.severity, limit: 50 })), riskMap()]); return { d, risks }; }, ({ d, risks }) =>
+    box.append(d.items.length ? alertTable(d.items, risks) : empty(f.status || f.source || f.severity ? "Không có alert khớp bộ lọc." : "Chưa có alert nào.")));
 }
 
 // ---------- trang: chi tiết alert / điều tra ----------

@@ -309,9 +309,11 @@ def create_app(cfg, tokens: TokenStore, *, store, rules: Dict[str, dict], policy
     # -- alerts -----------------------------------------------------------------------------------
     @app.get("/alerts", tags=["alerts"])
     def list_alerts(status: Optional[STATUSES] = None, source: Optional[Literal["DACN", "DEFENDER", "SIGMA"]] = None,
+                    severity: Optional[Literal["low", "medium", "high", "critical"]] = None,
                     limit: int = Q(50, ge=1, le=200), offset: int = Q(0, ge=0), _: dict = Depends(need("read"))):
         with lock:
-            return page([_alert_out(a) for a in alerts.list(status, limit, offset, source=source)], limit, offset)
+            return page([_alert_out(a) for a in alerts.list(status, limit, offset, source=source, severity=severity)],
+                        limit, offset)
 
     @app.get("/alerts/{alert_id}", tags=["alerts"])
     def alert(alert_id: str, _: dict = Depends(need("read"))):

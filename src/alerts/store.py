@@ -144,7 +144,8 @@ class AlertStore:
         return dict(zip(cols, r)) if r else None
 
     def list(self, status: Optional[str] = None, limit: int = 100, offset: int = 0,
-             external: Optional[bool] = None, source: Optional[str] = None) -> List[Dict]:
+             external: Optional[bool] = None, source: Optional[str] = None,
+             severity: Optional[str] = None) -> List[Dict]:
         """external: True = chỉ alert phản ánh sản phẩm khác (detection_source EXTERNAL_*, ví dụ Defender);
         False = chỉ alert không phải EXTERNAL_*; None = tất cả.
         source: 'DEFENDER' = EXTERNAL_*; 'SIGMA' = rule cộng đồng Sigma; 'DACN' = rule của chính DACN (không EXTERNAL_, không SIGMA)."""
@@ -161,6 +162,10 @@ class AlertStore:
             cond.append("not starts_with(detection_source, 'EXTERNAL_') and detection_source <> 'SIGMA'")
         elif source is not None:
             raise ValueError(f"source không hợp lệ: {source}")
+        if severity is not None:
+            if severity not in ("low", "medium", "high", "critical"):
+                raise ValueError(f"severity không hợp lệ: {severity}")
+            cond.append("severity=?"); params.append(severity)
         if cond:
             sql += " where " + " and ".join(cond)
         cur = self.con.execute(sql + " order by first_seen_utc desc, alert_id limit ? offset ?",
