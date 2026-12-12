@@ -1,6 +1,6 @@
 # Chấm điểm rủi ro tổng hợp (Risk Scoring) — thiết kế và hiện thực
 
-> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
+> Trạng thái: **đã hiện thực, có test trên Linux với dữ liệu synthetic** (2026-11-25). Trọng số và ngưỡng là **heuristic chưa hiệu chỉnh**. Cấu hình hiện tại **v4** (2026-12-12, cổng tin cậy ML, mục 3.1). Chưa chạy trên Windows 10 VM, chưa có dữ liệu có nhãn của DACN, chưa được nhóm Cyber/Data duyệt. Điểm rủi ro **không bao giờ kích hoạt response**.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -27,8 +27,8 @@ Ngoài phạm vi: tự tạo alert hay incident, tự response, chấm theo ngư
 | `STATIC` | `alerts` của `DACN-STATIC-001` (static analysis issue #40) | `severity_points[severity]` |
 | `EXTERNAL_AV` | `alerts` có `detection_source` bắt đầu bằng `EXTERNAL_` (Defender `DACN-DET-201`/`202`; từ cấu hình v2, 2026-11-28). Không có `process_guid` nên chỉ vào chủ thể host. Không phải ML: được tính vào thưởng đa dạng | `severity_points[severity]` |
 | `SIGMA` | `alerts` có `detection_source = SIGMA` hoặc rule `type: sigma` (từ cấu hình v3, 2026-11-28; rule Sigma tắt mặc định). Trọng số 1.0, trần 40. Khi cộng thưởng đa dạng, SIGMA và RULE tính là một cơ chế (`DIVERSITY_GROUP`, `src/risk/config.py`) | `severity_points[severity]` |
-| `ML_STATIC` | `_ml_signals` do `static_signal.py` (EMBER2024 nháp) ghi | `score × ml_max_points.ML_STATIC` |
-| `ML_BEHAVIOR` | `_ml_signals` do `behavior.py` (độ hiếm hành vi) ghi | `score × ml_max_points.ML_BEHAVIOR` |
+| `ML_STATIC` | `_ml_signals` do `static_signal.py` (EMBER2024 nháp) ghi | `ml_points()` theo cổng tin cậy (mục 3.1): tối đa 12 ở vùng mơ hồ, 30 khi ≥ ngưỡng tin cậy |
+| `ML_BEHAVIOR` | `_ml_signals` do `behavior.py` (độ hiếm hành vi) ghi | `ml_points()` theo cổng tin cậy (mục 3.1): tối đa 12 ở vùng mơ hồ, 20 khi ≥ ngưỡng tin cậy |
 
 Các thông tin còn lại **không cộng điểm** nhưng được dùng để giải thích:
 
@@ -41,8 +41,10 @@ Các thông tin còn lại **không cộng điểm** nhưng được dùng để
 ```
 điểm_thành_phần = điểm_gốc × trọng_số[cơ chế] × hệ_số_allowlist      (0 nếu thành phần bị loại có lý do)
 điểm_cơ_chế     = min(Σ điểm_thành_phần cùng cơ chế, trần[cơ chế])
-thưởng_đa_dạng  = min(max, per_extra_category × (số cơ chế KHÔNG phải ML có điểm > 0 − 1))
+thưởng_đa_dạng  = min(max, per_extra_category × (số cơ chế độc lập có điểm > 0 − 1))
+                  (ML chỉ được tính là cơ chế độc lập khi có tín hiệu ≥ confident_score; SIGMA và RULE tính là một)
 score           = min(100, Σ điểm_cơ_chế + thưởng_đa_dạng)
+                  nếu không có cơ chế nào ngoài ML có điểm: score = min(score, ml_only_cap)
 level           = mức cao nhất có ngưỡng ≤ score; score = 0 → NONE
 ```
 
@@ -52,7 +54,45 @@ Quy tắc loại hoặc giảm điểm (luôn ghi lý do vào `reason`):
 - Alert `DACN-STATIC-001` có candidate `ALLOWLISTED` hoặc `REJECTED`: không tính.
 - `file_sha256` ở Event 1 của tiến trình nằm trong allowlist cục bộ (`<EDR_HOME>/ioc/ioc.yaml`, `allowlist_hashes`): mọi thành phần của tiến trình đó bị nhân `allowlist_factor`. Hệ số này giảm điểm chứ không xóa điểm, vì allowlist theo hash không loại trừ việc tiến trình hợp lệ bị lạm dụng (LOLBin).
 
-Thiết kế cố ý đặt **trần ML thấp** (12 + 12 = 24 < ngưỡng medium 30) và **không tính ML vào thưởng đa dạng**. Hai mô hình ML đều là bản nháp chưa hiệu chỉnh, nên riêng ML không thể đẩy một chủ thể lên medium. ML chỉ "hỗ trợ" phát hiện, đúng như đề cương.
+### 3.1. Cổng tin cậy ML (từ v4, 2026-12-12, phương án M3, người dùng duyệt)
+
+Đến v3, ML bị đặt trần thấp (12 + 12 = 24 < ngưỡng medium 30) và không được cộng thưởng, nên riêng ML không bao giờ lên medium. v4 tăng phần đóng góp của ML **chỉ khi mô hình tự tin**, để một tệp hoặc hành vi chưa có rule hay chữ ký (ví dụ mã độc mới) vẫn có thể lên đầu hàng điều tra:
+
+| Điểm ML `s` | Điểm gốc (`ml_points`) | Vùng (`ml_band`) | Tính vào thưởng đa dạng |
+|---|---|---|---|
+| `s < min_score` (0,5) | 0 (vẫn liệt kê trong `components` kèm lý do) | `BELOW_MIN` | Không |
+| `min_score ≤ s < confident_score` (0,9) | `ml_max_points × (s − 0,5) / 0,4`, tối đa 12 | `GRADED` | Không |
+| `s ≥ confident_score` | `confident_points`: ML_STATIC 30, ML_BEHAVIOR 20 | `CONFIDENT` | Có (mỗi detector là một cơ chế) |
+
+Giới hạn an toàn, được loader kiểm tra (`RISK-CFG`):
+- `ml_only_cap` (59) phải nhỏ hơn ngưỡng `high` (60): **riêng ML không bao giờ đạt high**. Kết quả có trường `ml_only_cap_applied` và dashboard ghi chú khi trần này được áp.
+- `confident_points ≥ ml_max_points`, `category_caps` của nhóm ML ≥ `confident_points`, `min_score < confident_score`.
+- Allowlist vẫn nhân 0,3 với điểm ML; tín hiệu ML không tạo alert, không kích hoạt response.
+
+Ví dụ synthetic (minh họa công thức, không phải số đo):
+
+| Tình huống | v3 | v4 |
+|---|---|---|
+| Chỉ ML_STATIC 0,95 | 11,4 low | 30 medium |
+| ML_STATIC 0,95 + ML_BEHAVIOR 0,9 | 22,2 low | 59 medium (đã áp `ml_only_cap`) |
+| DET-004 low + ML_STATIC 0,9 | 20,8 low | 50 medium |
+| DET-001 medium + ML_STATIC 0,95 | 36,4 medium | 65 high |
+| Tệp lành bị chấm nhầm 0,7 | 8,4 low | 6 low |
+| Tệp lành bị chấm nhầm 0,92 | 11 low | 30 medium |
+
+**Rủi ro đã biết:** tệp lành bị mô hình chấm nhầm mà tự tin (≥ 0,9) sẽ lên medium. Ngưỡng 0,5/0,9 và điểm 30/20 là heuristic do người dùng chọn, **chưa đo trên VM**. Số đo gần nhất: trên 1.063 tệp coi là lành tính của một máy Windows (một lần, `ML_EMBER2024_MODELS.md` mục 3.1), Win64 có 0/549 tệp ≥ 0,9, Win32 (mô hình tác giả) có 1/508; Dot_Net chưa được đo. Đo lại trên VM bằng `scripts/ml/measure_ml_static_benign.py` (mục 3.2) trước khi tin cậy ngưỡng. `ML_BEHAVIOR` đo độ hiếm, không đo độc hại; chưa có baseline thật để đo báo nhầm.
+
+### 3.2. Đo báo nhầm của ML_STATIC trên VM
+
+`scripts/ml/measure_ml_static_benign.py` chấm các tệp PE trong thư mục coi là lành tính (chỉ đọc), rồi báo theo loại tệp: p50/p90/p99/max, số tệp ≥ `min_score` và ≥ `confident_score` (kèm khoảng tin cậy Wilson 95%), phân bố vùng và mức rủi ro nếu chỉ có tín hiệu ML. Báo cáo mặc định **không chứa đường dẫn** (chỉ sha256, loại tệp, điểm); `--show-paths` chỉ để xem tại chỗ. Cần `lightgbm` và `thrember`; thiếu thì thoát mã 2.
+
+```powershell
+# Windows VM, PowerShell, từ thư mục gốc repository
+python scripts/ml/measure_ml_static_benign.py --dir C:\Windows\System32 --dir "C:\Program Files" `
+    --max-files 3000 --out ml_static_benign_report.json
+```
+
+Kết quả chỉ đo báo nhầm trên tệp **được cho là** lành tính theo thư mục, không đo khả năng phát hiện, không phải chất lượng phát hiện của DACN.
 
 Ví dụ trên fixture synthetic: tiến trình có DET-001 (medium) và DET-010 (high, correlation):
 `25×1.0 + 45×1.2 + 10 (thưởng: 2 cơ chế độc lập) = 89` → `critical`. Đây là ví dụ minh họa công thức, không phải số đo chất lượng.
@@ -66,6 +106,7 @@ Tệp `config/risk-scoring.yaml`:
 - Mọi kết quả kèm `config.version` và `config.sha256` (sha256 của tệp), nên truy được kết quả nào tính bằng cấu hình nào.
 - v2 (2026-11-28): thêm `EXTERNAL_AV` với trọng số 1.0 và trần 60 (bằng `RULE`), theo D7 của `docs/architecture/w8/telemetry-defender-powershell-proposal.md`; giá trị 1.0/60 được người dùng duyệt thay Cyber ngày 2026-11-28 (mục 12.16), vẫn chưa hiệu chỉnh. Tệp cấu hình thiếu khóa `EXTERNAL_AV` bị loader từ chối.
 - v3 (2026-11-28): thêm `SIGMA` với trọng số 1.0 và trần 40 (thấp hơn RULE vì chưa hiệu chỉnh cho DACN); không cộng thưởng đa dạng cùng RULE; người dùng duyệt (`docs/implementation/SIGMA_RULES.md`). Dòng này bổ sung ngày 2026-12-04 cho khớp `config/risk-scoring.yaml`.
+- v4 (2026-12-12): thêm khóa `ml_gate` (cổng tin cậy ML, mục 3.1), trần nhóm ML 12 → 30/20; người dùng duyệt phương án M3 với `ml_only_cap` 59. Tệp thiếu `ml_gate` bị loader từ chối.
 - Đổi giá trị: sửa tệp, tăng `version`, thêm dòng `changelog` (ngày, lý do), chạy `python -m pytest -q tests/risk` rồi khởi động lại core/API. Đây là quy trình kiểm soát thay đổi theo NIST SP 800-128 (xem [NIST_MAPPING.md](NIST_MAPPING.md)).
 
 ## 5. Lưu trữ và luồng
@@ -91,7 +132,9 @@ Tệp `config/risk-scoring.yaml`:
 
 | Tệp test | Nội dung |
 |---|---|
-| `tests/risk/test_risk_scoring.py` | Cấu hình có phiên bản và từ chối giá trị sai; công thức, trần, thưởng đa dạng, ML không vượt low, loại có lý do, allowlist, `NONE` |
+| `tests/risk/test_risk_scoring.py` | Cấu hình có phiên bản và từ chối giá trị sai; công thức, trần, thưởng đa dạng, ML dưới ngưỡng tin cậy không vượt low, riêng ML không đạt high, loại có lý do, allowlist, `NONE` |
+| `tests/risk/test_ml_gate.py` (2026-12-12) | Cổng tin cậy ML: ba vùng điểm, lý do, thưởng khi ML tự tin, trần chỉ-ML 59, allowlist, kiểm tra cấu hình `ml_gate` |
+| `tests/detection/test_measure_ml_static_benign.py` (2026-12-12) | Script đo báo nhầm: đếm, gộp theo sha256, không lộ đường dẫn, mã thoát khi thiếu phụ thuộc (PE synthetic, predictor giả) |
 | `tests/risk/test_risk_service.py` | Gom từ alerts, `_ml_signals`, coverage_gaps, candidate, allowlist; cửa sổ host theo thời gian dữ liệu; sắp xếp; kiểm tra tĩnh "không response" |
 | `tests/api/test_risk_api.py` | Cần token, chỉ đọc, 404, 422, không tạo `response_actions` |
 | `tests/dashboard/test_dashboard_ui.py` | Playwright: cột rủi ro, trang Rủi ro, mục giải thích, trang vẫn hiển thị khi endpoint rủi ro lỗi |

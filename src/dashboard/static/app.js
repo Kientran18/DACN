@@ -72,7 +72,8 @@ function riskPanel(r) {               // giải thích đầy đủ: thành ph�
   return h("div", { id: "risk-panel", class: "card" },
     h("p", {}, riskBadge(r), " ", h("span", { text: "Chủ thể: " + subj })),
     h("p", { class: "muted", text: "Cấu hình v" + r.config.version + " (" + r.config.status + ") — heuristic chưa hiệu chỉnh trên dữ liệu có nhãn; điểm chỉ để ưu tiên điều tra, không kích hoạt response. Độ đầy đủ: " + r.completeness }),
-    h("p", { class: "muted", text: "Công thức: " + r.formula + " · thưởng đa dạng: " + r.diversity_bonus }),
+    h("p", { class: "muted", text: "Công thức: " + r.formula + " · thưởng đa dạng: " + r.diversity_bonus +
+      (r.ml_only_cap_applied ? " · chỉ có tín hiệu ML: điểm đã bị giới hạn dưới mức high (ml_only_cap)" : "") }),
     h("h3", { text: "Thành phần" }),
     r.components.length ? table([{ key: "category", label: "Cơ chế" }, { key: "label", label: "Nguồn", wrap: true },
       { label: "Điểm gốc", render: (c) => fmt(c.base_points) }, { label: "Trọng số", render: (c) => fmt(c.weight) },

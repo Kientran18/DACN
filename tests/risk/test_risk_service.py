@@ -75,7 +75,7 @@ def test_ml_disabled_is_listed_not_scored(env):
 
 def test_ml_signals_contribute_and_insufficient_is_explained(env):
     ml = MLSignalStore(env["st"].con)
-    ml.record("ML_BEHAVIOR", SCORED, score=0.5, hostname="LABHOST", process_guid=G1, source_event_ids=[env["ids"]["p1"]],
+    ml.record("ML_BEHAVIOR", SCORED, score=0.7, hostname="LABHOST", process_guid=G1, source_event_ids=[env["ids"]["p1"]],  # v4: 12 × (0.7−0.5)/0.4 = 6
               observed_at=T0, model_version="b1", explanation={"features": {}})
     ml.record("ML_STATIC", INSUFFICIENT, reason="DEPENDENCY_MISSING", hostname="LABHOST", process_guid=G1,
               source_event_ids=[], observed_at=T0, model_version="s1")

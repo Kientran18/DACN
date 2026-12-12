@@ -21,7 +21,7 @@ def comp(cat, sev="medium", rid="a"):
 
 
 def test_config_v3_has_sigma(cfg):
-    assert cfg.version == 3
+    assert cfg.version >= 3  # v3 thêm SIGMA; v4 (2026-12-12) giữ nguyên SIGMA
     assert cfg.data["weights"]["SIGMA"] == 1.0 and cfg.data["category_caps"]["SIGMA"] == 40
 
 

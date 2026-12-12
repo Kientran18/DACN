@@ -51,7 +51,7 @@ Mỗi đặc trưng của một tiến trình mang `values`, `source_event_ids` 
 điểm                = Σ w_i · độ_hiếm_i / Σ w_i   (chỉ trên đặc trưng có dữ liệu)
 ```
 
-**Hiếm không có nghĩa là độc hại.** Phần mềm mới cài, bản cập nhật hay công cụ quản trị dùng một lần đều hiếm. Vì vậy điểm này chỉ góp tối đa 12/100 vào điểm rủi ro.
+**Hiếm không có nghĩa là độc hại.** Phần mềm mới cài, bản cập nhật hay công cụ quản trị dùng một lần đều hiếm. Vì vậy điểm này chỉ góp tối đa 12/100 vào điểm rủi ro khi dưới ngưỡng tin cậy; từ cấu hình rủi ro v4 (2026-12-12), điểm ≥ 0,9 góp 20 điểm và được tính là một cơ chế khi cộng thưởng, nhưng riêng ML không bao giờ vượt 59/100 (dưới mức high). Xem [RISK_SCORING.md](RISK_SCORING.md) mục 3.1.
 
 ### 3.4. Tách train và score, chống rò rỉ
 

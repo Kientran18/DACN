@@ -23,7 +23,7 @@ def comp(cat, **kw):
 
 # ---- cấu hình có phiên bản -------------------------------------------------------------
 def test_default_config_is_versioned_and_labelled_uncalibrated(cfg):
-    assert cfg.version == 3 and cfg.status == "heuristic_uncalibrated"        # v2: EXTERNAL_AV; v3: SIGMA (2026-11-28)
+    assert cfg.version == 4 and cfg.status == "heuristic_uncalibrated"  # v2 EXTERNAL_AV; v3 SIGMA; v4 cổng ML (2026-12-12)
     assert len(cfg.sha256) == 64
     assert cfg.data["weights"]["RULE"] == 1.0
 
@@ -60,7 +60,7 @@ def test_single_medium_rule_is_explained(cfg):
     c = r["components"][0]
     assert c["base_points"] == 25 and c["weight"] == 1.0 and c["points"] == 25 and c["included"] is True
     assert "severity=medium" in c["reason"]
-    assert r["config"]["version"] == 3 and r["config"]["status"] == "heuristic_uncalibrated"
+    assert r["config"]["version"] == 4 and r["config"]["status"] == "heuristic_uncalibrated"
     assert r["triggers_response"] is False
 
 
@@ -76,11 +76,19 @@ def test_independent_mechanisms_get_diversity_bonus(cfg):
     assert r["score"] == 80 and r["level"] == "high"
 
 
-def test_ml_alone_cannot_exceed_low_and_gets_no_bonus(cfg):
+def test_ml_below_confidence_stays_low_and_gets_no_bonus(cfg):
+    # v4: dưới ngưỡng tin cậy, ML chỉ góp tối đa 12 + 12 và không được cộng thưởng (như v1–v3)
+    r = score_components([comp("ML_STATIC", ref_type="ml_signal", ml_score=0.89),
+                          comp("ML_BEHAVIOR", ref_type="ml_signal", ml_score=0.89)], cfg)
+    assert r["diversity_bonus"] == 0
+    assert r["score"] < 24 and r["level"] == "low"
+
+
+def test_ml_alone_never_reaches_high(cfg):
+    # v4: ML vượt ngưỡng tin cậy có thể lên medium nhưng riêng ML tối đa ml_only_cap (59)
     r = score_components([comp("ML_STATIC", ref_type="ml_signal", ml_score=1.0),
                           comp("ML_BEHAVIOR", ref_type="ml_signal", ml_score=1.0)], cfg)
-    assert r["diversity_bonus"] == 0
-    assert r["score"] == 24 and r["level"] == "low"
+    assert r["score"] == 59 and r["level"] == "medium" and r["ml_only_cap_applied"] is True
 
 
 def test_correlation_weight_applies(cfg):

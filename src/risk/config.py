@@ -18,8 +18,9 @@ DIVERSITY_GROUP = {"SIGMA": "RULE"}
 ML_CATEGORIES = ("ML_STATIC", "ML_BEHAVIOR")
 SEVERITIES = ("low", "medium", "high", "critical")
 LEVELS = ("low", "medium", "high", "critical")
-_KEYS = {"version", "status", "changelog", "severity_points", "ml_max_points", "weights", "category_caps",
+_KEYS = {"version", "status", "changelog", "severity_points", "ml_max_points", "ml_gate", "weights", "category_caps",
          "diversity_bonus", "allowlist_factor", "level_thresholds", "host_window_seconds"}
+_GATE_KEYS = {"min_score", "confident_score", "confident_points", "ml_only_cap"}
 
 
 class RiskConfigError(ValueError):
@@ -79,7 +80,28 @@ def validate(data: dict) -> dict:
     if [th[k] for k in LEVELS] != sorted(th[k] for k in LEVELS) or len({th[k] for k in LEVELS}) != 4:
         raise RiskConfigError("RISK-CFG: level_thresholds phải tăng dần nghiêm ngặt low < medium < high < critical")
     _num(data["host_window_seconds"], "host_window_seconds", lo=1, hi=30 * 86400)
+    _validate_gate(data)
     return data
+
+
+def _validate_gate(data: dict) -> None:
+    """Cổng tin cậy ML (v4). Ràng buộc giữ đúng ý thiết kế: riêng ML không bao giờ đạt mức high."""
+    g = data["ml_gate"]
+    if not isinstance(g, dict) or set(g) != _GATE_KEYS:
+        raise RiskConfigError(f"RISK-CFG: ml_gate phải có đúng các khóa {sorted(_GATE_KEYS)}")
+    lo = _num(g["min_score"], "ml_gate.min_score", hi=1)
+    hi = _num(g["confident_score"], "ml_gate.confident_score", hi=1)
+    if not lo < hi:
+        raise RiskConfigError("RISK-CFG: ml_gate.min_score phải nhỏ hơn ml_gate.confident_score")
+    _map(g["confident_points"], ML_CATEGORIES, "ml_gate.confident_points", hi=100)
+    for k in ML_CATEGORIES:
+        if g["confident_points"][k] < data["ml_max_points"][k]:
+            raise RiskConfigError(f"RISK-CFG: ml_gate.confident_points.{k} không được nhỏ hơn ml_max_points.{k}")
+        if data["category_caps"][k] < g["confident_points"][k]:
+            raise RiskConfigError(f"RISK-CFG: category_caps.{k} phải >= ml_gate.confident_points.{k}")
+    cap = _num(g["ml_only_cap"], "ml_gate.ml_only_cap", hi=100)
+    if cap >= data["level_thresholds"]["high"]:
+        raise RiskConfigError("RISK-CFG: ml_gate.ml_only_cap phải nhỏ hơn level_thresholds.high (riêng ML không đạt high)")
 
 
 def load_risk_config(path: Optional[Path] = None) -> RiskConfig:

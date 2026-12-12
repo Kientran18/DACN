@@ -9,7 +9,7 @@
    - at-least-once + dedup `event_id` UUIDv5; replay xác định.
    - Kết quả phát hiện 4 trạng thái, trong đó `INSUFFICIENT_TELEMETRY` tách khỏi alert đe dọa.
    - Outbox: kết quả phát hiện, alert và ack trong cùng transaction.
-   - Điểm rủi ro có giải thích từng thành phần, cấu hình có phiên bản ([RISK_SCORING.md](../RISK_SCORING.md)); ML chỉ góp tối đa 24/100.
+   - Điểm rủi ro có giải thích từng thành phần, cấu hình có phiên bản ([RISK_SCORING.md](../RISK_SCORING.md)); riêng ML tối đa 59/100 (cổng tin cậy, cấu hình v4), không bao giờ đạt high.
    - Nối Defender/4104 với tiến trình là **suy luận có nhãn**, không ghi vào alert.
    - Response an toàn: dry-run, hai khóa, phê duyệt, xác minh danh tính, thư mục lab. Không có đường tự động từ rủi ro, ML hay Sigma tới response.
    - Dashboard không dùng CDN, dữ liệu chỉ vào DOM qua `textContent`, CSP chặt.
@@ -25,7 +25,7 @@
    - "Có phát hiện được malware thật không?" → chỉ khẳng định trên tập kịch bản đã chạy, chưa có tỷ lệ.
    - "Có chống bị tắt không?" → không, user-space; chỉ phát hiện can thiệp ở mức có thể.
    - "Vì sao không có TLS?" → loopback.
-   - "AUC 0,999 thì mô hình tốt rồi?" → đó là số trên tập test EMBER2024 cân bằng 50/50, không phải chất lượng của DACN; ML chỉ góp tối đa 24/100 điểm rủi ro.
+   - "AUC 0,999 thì mô hình tốt rồi?" → đó là số trên tập test EMBER2024 cân bằng 50/50, không phải chất lượng của DACN; riêng ML tối đa 59/100 điểm rủi ro (không đạt high), ngưỡng tin cậy 0,9 là heuristic, đo báo nhầm bằng `scripts/ml/measure_ml_static_benign.py`.
    - "Trọng số rủi ro lấy từ đâu?" → giá trị khởi đầu, loader khóa nhãn `heuristic_uncalibrated`; bước tiếp là hiệu chỉnh trên VM.
    - "Defender không có PID thì nối tiến trình kiểu gì?" → suy luận theo PID/tên ảnh/tệp và vòng đời, gắn nhãn `UNIQUE`/`AMBIGUOUS`, không chọn đại.
    - "Sao nhiều thứ tắt mặc định?" → thành phần chưa hiệu chỉnh trên dữ liệu thật thì tắt; bật là quyết định của người vận hành.

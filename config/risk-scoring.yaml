@@ -2,24 +2,37 @@
 # khởi đầu do Software đề xuất, chưa đo trên dữ liệu có nhãn của DACN, chưa được Cyber/Data duyệt.
 # Đổi bất kỳ giá trị nào phải tăng `version` và ghi lý do vào `changelog` (kiểm soát thay đổi theo NIST SP 800-128).
 # Điểm rủi ro KHÔNG BAO GIỜ kích hoạt response; chỉ dùng để sắp xếp ưu tiên điều tra.
-version: 3
+version: 4
 status: heuristic_uncalibrated
 changelog:
   - {version: 1, date: "2026-11-25", reason: "giá trị khởi đầu, chưa hiệu chỉnh"}
   - {version: 2, date: "2026-11-28", reason: "thêm cơ chế EXTERNAL_AV (alert Defender DACN-DET-201/202, w8 D7); trọng số 1.0 và trần 60 bằng RULE, chưa hiệu chỉnh"}
   - {version: 3, date: "2026-11-28", reason: "thêm cơ chế SIGMA (rule cộng đồng Sigma, docs/implementation/SIGMA_RULES.md); trọng số 1.0, trần 40 (thấp hơn RULE vì chưa hiệu chỉnh cho DACN), không tính thưởng đa dạng cùng RULE; người dùng duyệt"}
+  - {version: 4, date: "2026-12-12", reason: "cổng tin cậy ML (phương án M3): điểm < 0.5 → 0, 0.5–0.9 tăng tuyến tính tới ml_max_points, ≥ 0.9 → confident_points (ML_STATIC 30, ML_BEHAVIOR 20) và được tính là cơ chế độc lập khi cộng thưởng; riêng ML tối đa 59 (dưới ngưỡng high). Mục đích: để tín hiệu ML tự tin (ví dụ mã độc chưa có rule/chữ ký) tự lên medium. Ngưỡng 0.5/0.9 và điểm 30/20 là heuristic, chưa đo trên VM; người dùng duyệt 2026-12-12"}
 # Điểm gốc của một alert theo severity mà rule gán (rule là nguồn sự thật về severity).
 severity_points: {low: 10, medium: 25, high: 45, critical: 70}
-# Điểm tối đa của tín hiệu ML (điểm ML trong [0,1] được nhân với giá trị này).
+# Điểm tối đa của tín hiệu ML ở VÙNG MƠ HỒ [min_score, confident_score): tăng tuyến tính từ 0 tới giá trị này.
 ml_max_points: {ML_STATIC: 12, ML_BEHAVIOR: 12}
+# Cổng tin cậy ML (v4, M3). HEURISTIC: ngưỡng chưa đo trên tệp lành tính của VM
+# (đo bằng scripts/ml/measure_ml_static_benign.py). Không tạo alert, không kích hoạt response.
+#   điểm ML < min_score                    -> 0 điểm (vẫn liệt kê trong components để giải thích)
+#   min_score <= điểm ML < confident_score -> ml_max_points × (điểm − min_score) / (confident_score − min_score)
+#   điểm ML >= confident_score             -> confident_points; được tính là một cơ chế độc lập khi cộng thưởng đa dạng
+# ml_only_cap: khi không có cơ chế nào ngoài ML có điểm, tổng điểm không vượt giá trị này (phải < level_thresholds.high).
+ml_gate:
+  min_score: 0.5
+  confident_score: 0.9
+  confident_points: {ML_STATIC: 30, ML_BEHAVIOR: 20}
+  ml_only_cap: 59
 # Trọng số theo cơ chế phát hiện.
 # EXTERNAL_AV: phát hiện của sản phẩm khác (Defender); DACN không xác minh lại, nên không cao hơn RULE.
 # SIGMA: rule cộng đồng; SIGMA và RULE tính là một cơ chế khi cộng thưởng đa dạng (src/risk/config.py DIVERSITY_GROUP).
 weights: {RULE: 1.0, CORRELATION: 1.2, IOC: 1.0, STATIC: 0.8, EXTERNAL_AV: 1.0, SIGMA: 1.0, ML_STATIC: 1.0, ML_BEHAVIOR: 1.0}
-# Trần điểm mỗi cơ chế: nhiều alert cùng loại không lấn át toàn bộ điểm. Trần ML thấp có chủ ý:
-# riêng ML (12 + 12 = 24) không vượt ngưỡng medium (30).
-category_caps: {RULE: 60, CORRELATION: 60, IOC: 60, STATIC: 40, EXTERNAL_AV: 60, SIGMA: 40, ML_STATIC: 12, ML_BEHAVIOR: 12}
-# Thưởng khi nhiều cơ chế ĐỘC LẬP (không tính ML) cùng chỉ về một chủ thể: điểm cho mỗi cơ chế thêm, có trần.
+# Trần điểm mỗi cơ chế: nhiều alert cùng loại không lấn át toàn bộ điểm. Trần ML bằng confident_points:
+# riêng ML không bao giờ đạt high (ml_gate.ml_only_cap).
+category_caps: {RULE: 60, CORRELATION: 60, IOC: 60, STATIC: 40, EXTERNAL_AV: 60, SIGMA: 40, ML_STATIC: 30, ML_BEHAVIOR: 20}
+# Thưởng khi nhiều cơ chế ĐỘC LẬP cùng chỉ về một chủ thể: điểm cho mỗi cơ chế thêm, có trần.
+# ML chỉ được tính khi có tín hiệu vượt ml_gate.confident_score.
 diversity_bonus: {per_extra_category: 10, max: 20}
 # Hash ảnh tiến trình nằm trong allowlist cục bộ: nhân điểm các thành phần của tiến trình đó với hệ số này.
 allowlist_factor: 0.3
