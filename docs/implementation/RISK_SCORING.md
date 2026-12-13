@@ -173,6 +173,14 @@ Rule Sigma có logsource `windefend` cũng chỉ phản ánh phát hiện của 
 
 **Lưu ý:** khi gộp vẫn giữ alert điểm cao nhất, nên level `high` của rule Sigma thay cho severity `medium` cố định của DET-201 (DET-201 chưa có bảng ánh xạ Severity Name của Defender, w8 D6). Phụ thuộc `rule_dedup: true`; nếu tắt `rule_dedup`, hai alert cùng ở `EXTERNAL_AV` và cộng dồn tới trần 60. Đặt `sigma_defender_as_external_av: false` (tăng `version`) để quay lại v6.
 
+### 3.8. Lượt chạy VM thứ ba (người dùng chạy 2026-12-13, một lần, cấu hình v7)
+
+- `pytest` trên Windows (Python 3.14, có `lightgbm`): 854 pass, 13 skipped, 0 fail.
+- Demo bước 1–4, 7, 8, 9 PASS. Bước 5 FAIL **sai**: lỗi ở trình demo (alert DET-004 của bước 4 có sự kiện vài giây trước khi bước 5 bắt đầu, lọt cửa sổ 5 giây), đã sửa ngày 2026-12-13 bằng cách chụp danh sách alert trước mỗi bước (`scripts/demo/dacn_demo.py`, `baseline`/`is_new_since`).
+- Bước 3 (khóa Run): 25 low; lượt này không có alert Sigma mới nên không kiểm được S-a trên VM. Bước 9: ML_STATIC `SCORED`, 0 điểm.
+- `risk_report`: 50 alert; tiến trình NONE 2, low 28, medium 8, **không còn high** (lượt đầu có 1 high do Sigma trùng rule DACN); host critical 1, low 1. Host critical gồm RULE 60, CORRELATION 54 (DET-010 do bước 8, 9 chép, chạy rồi xóa tệp trong thư mục Temp), EXTERNAL_AV 25 và thưởng: nhiều hành vi khác nhau trong một giờ demo.
+- Báo nhầm ML_STATIC: `ML_EMBER2024_MODELS.md` mục 3.3 (0/2.526 tệp ≥ 0,9).
+
 ## 4. Cấu hình có phiên bản
 
 Tệp `config/risk-scoring.yaml`:

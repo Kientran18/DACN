@@ -70,7 +70,24 @@ Remove-Item -Recurse -Force models\ember2024
 git checkout -- models\ember2024
 ```
 
-Chưa có số đo báo nhầm của ML_STATIC trên VM; cần chạy lại.
+Đã chạy lại sau bản sửa, xem mục 3.3.
+
+### 3.3. Báo nhầm ML_STATIC trên Windows 10 VM sau bản sửa (người dùng chạy 2026-12-13, một lần)
+
+`scripts/ml/measure_ml_static_benign.py --dir C:\Windows\System32 --dir "C:\Program Files" --dir "C:\Program Files (x86)" --max-files 3000`, cấu hình rủi ro v7. Tệp **coi là** lành tính theo thư mục, chưa xác minh từng tệp. Dừng ở 3.000 tệp đầu theo thứ tự duyệt (phần lớn trong System32), nên Program Files gần như chưa được duyệt.
+
+| | Win64 (tự train) | Win32 (mô hình tác giả) |
+|---|---|---|
+| Số tệp chấm được | 2.514 | 12 |
+| p50 / p90 / p99 | 0,0003 / 0,005 / 0,104 | 0,002 / 0,037 / 0,042 |
+| Điểm cao nhất | 0,711 | 0,042 |
+| ≥ 0,5 | 1 | 0 |
+| ≥ 0,9 (ngưỡng tin cậy) | **0** (Wilson 95%: 0–0,15%) | 0 (mẫu quá nhỏ) |
+
+- Không chấm được: 463 `FEATURE_EXTRACTION_FAILED`, 1 `FILE_TOO_LARGE` (chưa tách theo loại tệp ở lượt này; từ 2026-12-13 báo cáo có `not_scored_by_kind`). Dot_Net: 0 tệp được chấm, chưa có số đo.
+- Theo cổng tin cậy v4: 2.525 tệp ra 0 điểm, 1 tệp ra 5,1 điểm (mức low); **không tệp nào tự lên medium**.
+- Demo bước 9 PASS: ML_STATIC `SCORED` với bản sao `whoami.exe` (điểm 0,004, 0 điểm rủi ro).
+- Đọc đúng: chỉ đo báo nhầm trên một mẫu tệp hệ thống của một máy; không đo khả năng phát hiện; Win32 và Dot_Net gần như chưa được đo; chưa đủ để gọi là hiệu chỉnh ngưỡng.
 
 ## 4. Cách nạp (qua `src/detection/ml/loader.py`)
 
