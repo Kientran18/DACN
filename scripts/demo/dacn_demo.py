@@ -61,6 +61,19 @@ def parse_ts(v: Any) -> Optional[datetime]:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+def baseline(alerts: List[Dict]) -> Dict[str, int]:
+    """Ảnh chụp alert ngay trước khi chạy một bước: alert_id -> occurrence_count."""
+    return {a["alert_id"]: int(a.get("occurrence_count") or 0) for a in alerts if a.get("alert_id")}
+
+
+def is_new_since(alert: Dict, before: Dict[str, int]) -> bool:
+    """Alert thuộc bước này nếu chưa có trong ảnh chụp, hoặc có thêm sự kiện (occurrence_count tăng) sau ảnh chụp.
+    Chính xác hơn so thời gian: alert của bước trước có sự kiện vài giây trước khi bước này bắt đầu không bị tính nhầm
+    (lỗi quan sát trên VM 2026-12-13, bước 5 báo FAIL vì alert DET-004 của bước 4)."""
+    aid = alert.get("alert_id")
+    return aid not in before or int(alert.get("occurrence_count") or 0) > before[aid]
+
+
 def is_fresh(alert: Dict, t0: datetime) -> bool:
     """Alert sinh ra (hoặc được cập nhật bởi sự kiện) từ lúc bắt đầu bước trở đi."""
     for k in ("created_at_utc", "last_seen_utc", "first_seen_utc"):
@@ -245,9 +258,11 @@ def summarize(a: Dict) -> Dict:
                                    "first_seen_utc", "created_at_utc")}
 
 
-def evaluate(step: Dict, alerts: List[Dict], t0: datetime, marker: Optional[str]) -> Dict:
-    """So danh sách alert hiện có với kỳ vọng của bước (không gọi mạng; dùng được trong test)."""
-    fresh = [a for a in alerts if is_fresh(a, t0)]
+def evaluate(step: Dict, alerts: List[Dict], t0: datetime, marker: Optional[str],
+             before: Optional[Dict[str, int]] = None) -> Dict:
+    """So danh sách alert hiện có với kỳ vọng của bước (không gọi mạng; dùng được trong test).
+    before: ảnh chụp alert trước bước (baseline); không có (chế độ --check-only) thì so theo thời gian với t0."""
+    fresh = [a for a in alerts if (is_new_since(a, before) if before is not None else is_fresh(a, t0))]
     if step.get("expect_none"):
         bad = [a for a in fresh if a.get("rule_id") in NO_ALERT_RULES]
         return {"verdict": "FAIL" if bad else "PASS",
@@ -327,11 +342,12 @@ def pending_segments(api: Api) -> Optional[int]:
         return None
 
 
-def wait_and_evaluate(api: Api, step: Dict, t0: datetime, marker: Optional[str], timeout: int, quiet_wait: int) -> Dict:
+def wait_and_evaluate(api: Api, step: Dict, t0: datetime, marker: Optional[str], timeout: int, quiet_wait: int,
+                      before: Optional[Dict[str, int]] = None) -> Dict:
     deadline = time.monotonic() + (quiet_wait if step.get("expect_none") else timeout)
     res: Dict = {}
     while True:
-        res = evaluate(step, fetch_alerts(api), t0, marker)
+        res = evaluate(step, fetch_alerts(api), t0, marker, before)
         done_ok = not step.get("expect_none") and res["verdict"] == "PASS"
         left = deadline - time.monotonic()
         if done_ok or left <= 0:
@@ -346,7 +362,7 @@ def wait_and_evaluate(api: Api, step: Dict, t0: datetime, marker: Optional[str],
                 break
             print("   ... core còn segment chưa nạp, chờ thêm 10 s", flush=True)
             time.sleep(10)
-        res = evaluate(step, fetch_alerts(api), t0, marker)
+        res = evaluate(step, fetch_alerts(api), t0, marker, before)
     return res
 
 
@@ -419,6 +435,8 @@ def run_step(key: str, c: Ctx, api: Optional[Api], args) -> Dict:
     if acts and not args.yes and input("    Chạy bước này? [Y/n] ").strip().lower() not in ("", "y", "yes", "c", "co", "có"):
         return {"step": key, "title": st["title"], "verdict": "SKIPPED"}
     t0 = parse_ts(args.since) if args.check_only and args.since else utcnow()
+    # Ảnh chụp alert trước khi chạy bước (không dùng ở --check-only vì thao tác đã chạy từ trước)
+    before = None if args.check_only or not api else baseline(fetch_alerts(api))
     rcs: List[int] = []
     cleanup_ok: Optional[bool] = None
     if acts:
@@ -439,7 +457,7 @@ def run_step(key: str, c: Ctx, api: Optional[Api], args) -> Dict:
         if st.get("ml_check"):
             res = ml_wait(api, c, t0, args.timeout)
         else:
-            res = wait_and_evaluate(api, st, t0, marker, args.timeout, args.quiet_wait)
+            res = wait_and_evaluate(api, st, t0, marker, args.timeout, args.quiet_wait, before)
             res.update(extra_checks(api, st, res, c, t0))
     finally:
         if "post_after_check" in st and acts:

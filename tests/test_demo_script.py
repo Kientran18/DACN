@@ -158,6 +158,28 @@ def test_evaluate_expect_none():
     assert demo.evaluate(st, [_alert("DACN-DET-001", T0 + timedelta(seconds=5))], T0, None)["verdict"] == "FAIL"
 
 
+def test_alert_of_previous_step_is_not_counted_with_baseline():
+    # Lỗi quan sát trên VM 2026-12-13: alert DET-004 của bước 4 có first_seen ~4 s trước khi bước 5 bắt đầu, lọt cửa sổ
+    # FRESH_SLACK nên bước 5 (không được có alert) báo FAIL sai. Có ảnh chụp alert trước bước thì không còn tính nhầm.
+    st = demo.STEPS["5"]
+    prev = _alert("DACN-DET-004", T0 - timedelta(seconds=4), occurrence_count=1)
+    assert demo.evaluate(st, [prev], T0, None)["verdict"] == "FAIL"                        # cách cũ (không có ảnh chụp)
+    before = demo.baseline([prev])
+    assert demo.evaluate(st, [prev], T0, None, before=before)["verdict"] == "PASS"
+    bumped = {**prev, "occurrence_count": 2}                                                 # có thêm sự kiện trong bước này
+    assert demo.evaluate(st, [bumped], T0, None, before=before)["verdict"] == "FAIL"
+    new = _alert("DACN-DET-001", T0 + timedelta(seconds=3), alert_id="a-new")
+    assert demo.evaluate(st, [prev, new], T0, None, before=before)["verdict"] == "FAIL"
+
+
+def test_expected_alert_found_with_baseline():
+    st = demo.STEPS["2"]
+    old = _alert("DACN-DET-001", T0 - timedelta(seconds=2), occurrence_count=1)
+    assert demo.evaluate(st, [old], T0, None, before=demo.baseline([old]))["verdict"] == "FAIL"   # alert cũ không tính
+    new = _alert("DACN-DET-001", T0 + timedelta(seconds=2), alert_id="a-2", occurrence_count=1)
+    assert demo.evaluate(st, [old, new], T0, None, before=demo.baseline([old]))["verdict"] == "PASS"
+
+
 def test_report_has_no_hostname(tmp_path):
     r = demo.evaluate(demo.STEPS["2"], [_alert("DACN-DET-001", T0 + timedelta(seconds=5))], T0, None)
     r.update(step="2", title="t", exit_codes=[0], cleanup_ok=None)
