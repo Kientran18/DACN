@@ -77,6 +77,7 @@ def measure(dirs: Sequence[Path], scorer: StaticScorer, cfg: RiskConfig, *, max_
             top: int = 20, show_paths: bool = False, all_files: bool = False) -> dict:
     gate = cfg.data["ml_gate"]
     seen, truncated, by_sha, not_scored = 0, False, {}, Counter()
+    not_scored_kind: dict = {}
     for p in iter_files(dirs, all_files=all_files):
         if max_files is not None and seen >= max_files:
             truncated = True
@@ -89,6 +90,7 @@ def measure(dirs: Sequence[Path], scorer: StaticScorer, cfg: RiskConfig, *, max_
         by_sha[key] = (r, p)
         if r.status != SCORED:
             not_scored[r.reason or "UNKNOWN"] += 1
+            not_scored_kind.setdefault(r.file_kind or "unknown", Counter())[r.reason or "UNKNOWN"] += 1
 
     rows = []
     for sha, (r, p) in by_sha.items():
@@ -117,6 +119,7 @@ def measure(dirs: Sequence[Path], scorer: StaticScorer, cfg: RiskConfig, *, max_
         "risk_config": {"version": cfg.version, "status": cfg.status, "sha256": cfg.sha256},
         "gate": gate, "dirs_count": len(dirs), "max_files": max_files, "truncated": truncated,
         "files_seen": seen, "unique_files": len(by_sha), "not_scored": dict(sorted(not_scored.items())),
+        "not_scored_by_kind": {k: dict(sorted(v.items())) for k, v in sorted(not_scored_kind.items())},
         "scored": {"total": n_all, "by_kind": by_kind,
                    "bands": {b: sum(r["band"] == b for r in rows) for b in ("BELOW_MIN", "GRADED", "CONFIDENT")
                              if any(r["band"] == b for r in rows)},

@@ -49,6 +49,7 @@ def test_measure_counts_bands_dedups_and_hides_paths(env):
     rep = mm.measure([d], make_scorer(models, d, by_pad), load_risk_config(), top=10)
     assert rep["files_seen"] == 6 and rep["unique_files"] == 5          # dup.exe gộp theo sha256; notes.txt bị lọc đuôi
     assert rep["not_scored"] == {"NOT_PE": 1}
+    assert rep["not_scored_by_kind"] == {"unknown": {"NOT_PE": 1}}
     s = rep["scored"]
     assert s["total"] == 4
     assert s["by_kind"]["win64"]["count"] == 2 and s["by_kind"]["win32"]["count"] == 2
@@ -85,6 +86,8 @@ def test_main_writes_report_and_fails_when_dependencies_missing(env, tmp_path, m
     assert code == 2
     rep = json.loads(out.read_text(encoding="utf-8"))
     assert rep["scored"]["total"] == 0 and rep["not_scored"]["DEPENDENCY_MISSING"] == 4
+    assert rep["not_scored_by_kind"] == {"unknown": {"NOT_PE": 1}, "win32": {"DEPENDENCY_MISSING": 2},
+                                         "win64": {"DEPENDENCY_MISSING": 2}}
     assert "thrember" in capsys.readouterr().err
 
 
