@@ -980,3 +980,19 @@ vẫn chờ review độc lập của nhóm (Data, Cyber, Software) như mọi p
 | Bảng yêu cầu và danh sách AT cập nhật; mục 4 số liệu mới | `docs/implementation/EDR_ACCEPTANCE_MATRIX.md` |
 | Bỏ câu "chưa kiểm chứng trên Windows" của hai kênh (đã chạy một lần trên VM); thêm lệnh bật Script Block Logging, lưu ý lệnh gõ tay bị ghi lại, quyền Event Log Readers, đọc lịch sử lần đầu; cập nhật số test Linux | `docs/implementation/EDR_INSTALL_GUIDE.md` |
 
+### 12.18. Ngày 2026-12-14: DACN-DET-203 v2, bỏ qua script nạp từ thư mục module tin cậy (phát hiện 2 của mục 12.11, người dùng yêu cầu)
+
+| Thay đổi | Tệp |
+|---|---|
+| Khóa rule mới `exclude_script_paths` (chỉ cho rule `scriptblock`): danh sách mẫu fnmatch, không phân biệt hoa/thường, `/` coi như `\`. Block bị bỏ qua khi **mọi** phần có `Path` (4104, cột `script_path`) khớp một mẫu. Phần có `Path` rỗng (gõ tương tác) hoặc có `..` thì block vẫn được đánh giá | `src/detection/scriptblock.py` (`from_trusted_path`), `src/detection/schema.py`, `src/detection/loader.py`, `docs/architecture/w6/contracts/rule.schema.json` (xuất lại) |
+| DACN-DET-203 lên v2 với ba mẫu: `?:\windows\system32\windowspowershell\v1.0\modules\*` và `?:\program files\windowspowershell\modules\*` (chỉ Administrator ghi được), `?:\users\*\documents\windowspowershell\modules\invoke-atomicredteam\*` (**chỉ dành cho VM lab**, người dùng ghi được). DET-204 không đổi | `src/detection/rules/dacn-det-203.yaml` |
+| 4 test mới: bỏ qua đúng thư mục tin cậy và vẫn xét Path rỗng hoặc ngoài danh sách; phải mọi phần cùng tin cậy; `..` không được tính; loader từ chối khóa này ở rule khác `scriptblock` | `tests/detection/test_powershell_rules.py` |
+
+Giới hạn: mục `invoke-atomicredteam` mở đường né DET-203 cho người có quyền người dùng (đặt script vào thư mục đó rồi `Import-Module`). Xóa mục này
+khi không dùng Invoke-AtomicRedTeam. Thư mục Documents chuyển sang OneDrive sẽ không khớp mẫu. Việc 5 alert nhiễu của mục 12.11 đến từ
+`Import-Module` vẫn chỉ là suy ra từ thời điểm (chưa đối chiếu `Path` thật); **chưa chạy lại trên VM sau v2**.
+
+Nút "Hiện bản gốc" trên dashboard (mục 12.11 ghi "chưa quan sát"): không phải lỗi đã thấy, chỉ là chưa được bấm thử trên VM. Kiểm tra
+Playwright `tests/dashboard/test_dashboard_sources.py` (Chromium, Linux) chạy lại 2026-12-14: nút bật với vai trò có quyền `raw`
+(`analyst`, `approver`), hỏi xác nhận, hiện bản gốc; tắt với `viewer`. Trên VM cần đăng nhập dashboard bằng token `analyst` hoặc `approver`.
+
