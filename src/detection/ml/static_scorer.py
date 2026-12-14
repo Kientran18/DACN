@@ -66,11 +66,14 @@ def classify_pe(data: bytes) -> Optional[str]:
         (magic,) = struct.unpack_from("<H", data, opt)
         if magic not in (0x10B, 0x20B):
             return None
+        # Đặc tả PE/COFF: NumberOfRvaAndSizes ngay trước mảng DataDirectory (offset 92 với PE32, 108 với PE32+);
+        # DataDirectory[14] là CLR (COM Descriptor) của assembly .NET. Bản trước 2026-12-14 đọc lệch 4 byte nên
+        # không bao giờ nhận ra .NET (quan sát trên Windows 10 VM: không tệp nào được xếp loại dotnet).
         dirs_off = opt + (96 if magic == 0x10B else 112)
         clr = False
-        if dirs_off + 4 <= opt + size_opt and dirs_off + 4 <= len(data):
-            (n_dirs,) = struct.unpack_from("<I", data, dirs_off)
-            clr_off = dirs_off + 4 + 14 * 8
+        if dirs_off <= opt + size_opt and dirs_off <= len(data):
+            (n_dirs,) = struct.unpack_from("<I", data, dirs_off - 4)
+            clr_off = dirs_off + 14 * 8
             if n_dirs > 14 and clr_off + 8 <= opt + size_opt and clr_off + 8 <= len(data):
                 rva, size = struct.unpack_from("<II", data, clr_off)
                 clr = rva != 0 and size != 0

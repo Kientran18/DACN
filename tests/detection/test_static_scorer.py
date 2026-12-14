@@ -12,7 +12,9 @@ from detection.ml.static_scorer import (INSUFFICIENT, NDIM, SCHEMA, SCORED, Stat
 
 
 def make_pe(magic=0x20B, clr=False, padding=0) -> bytes:
-    """PE synthetic tối thiểu: DOS header + PE signature + optional header với 16 data directory."""
+    """PE synthetic tối thiểu theo đặc tả PE/COFF: DOS header + PE signature + optional header với 16 data directory.
+    NumberOfRvaAndSizes ở offset 92 (PE32) / 108 (PE32+); mảng DataDirectory bắt đầu ở 96 / 112; mục 14 là CLR
+    (COM Descriptor). Bản trước 2026-12-14 ghi lệch 4 byte, giống lỗi của classify_pe nên test không phát hiện."""
     size_opt = (96 if magic == 0x10B else 112) + 16 * 8
     dos = bytearray(64)
     dos[:2] = b"MZ"
@@ -21,9 +23,9 @@ def make_pe(magic=0x20B, clr=False, padding=0) -> bytes:
     opt = bytearray(size_opt)
     struct.pack_into("<H", opt, 0, magic)
     dirs = 96 if magic == 0x10B else 112
-    struct.pack_into("<I", opt, dirs, 16)
+    struct.pack_into("<I", opt, dirs - 4, 16)                     # NumberOfRvaAndSizes
     if clr:
-        struct.pack_into("<II", opt, dirs + 4 + 14 * 8, 0x2000, 0x48)
+        struct.pack_into("<II", opt, dirs + 14 * 8, 0x2000, 0x48)  # DataDirectory[14] = CLR
     return bytes(dos) + b"PE\0\0" + coff + bytes(opt) + b"\0" * padding
 
 
@@ -50,6 +52,34 @@ def env(tmp_path):
 def scorer(models, allowed, score=0.25, dim=NDIM, threshold=None, max_bytes=1 << 20):
     cfg = StaticScorerConfig(allowed_dirs=[allowed], models_root=models, max_bytes=max_bytes, threshold=threshold)
     return StaticScorer(cfg, extractor=lambda b: [0.0] * dim, predictor_factory=lambda p: (lambda f: score))
+
+
+def test_make_pe_layout_matches_pefile():
+    # Đối chiếu bố cục PE synthetic với pefile (thư viện chuẩn, có trong requirements-ml.txt)
+    pefile = pytest.importorskip("pefile")
+    for magic in (0x10B, 0x20B):
+        pe = pefile.PE(data=make_pe(magic, clr=True))
+        assert pe.OPTIONAL_HEADER.NumberOfRvaAndSizes == 16
+        assert pe.OPTIONAL_HEADER.DATA_DIRECTORY[14].VirtualAddress == 0x2000
+        assert pe.OPTIONAL_HEADER.DATA_DIRECTORY[14].Size == 0x48
+
+
+def test_classify_pe_ignores_other_directories():
+    # Lỗi cũ: đọc mục 14 lệch 4 byte, nên assembly .NET thật (VM 2026-12-14, Python.Runtime.dll) ra win32.
+    # Đảm bảo chỉ mục 14 (CLR) quyết định, không phải mục 13 hay 15.
+    for magic, base in ((0x10B, 96), (0x20B, 112)):
+        pe = bytearray(make_pe(magic))
+        opt = 64 + 4 + 20
+        struct.pack_into("<II", pe, opt + base + 13 * 8, 0x3000, 0x40)     # Delay import, không phải CLR
+        assert classify_pe(bytes(pe)) == ("win32" if magic == 0x10B else "win64")
+        struct.pack_into("<II", pe, opt + base + 14 * 8, 0x2000, 0x48)
+        assert classify_pe(bytes(pe)) == "dotnet"
+
+
+def test_classify_pe_respects_number_of_rva_and_sizes():
+    pe = bytearray(make_pe(0x10B, clr=True))
+    struct.pack_into("<I", pe, 64 + 4 + 20 + 92, 14)                         # chỉ có 14 mục: không có CLR
+    assert classify_pe(bytes(pe)) == "win32"
 
 
 def test_classify_pe():

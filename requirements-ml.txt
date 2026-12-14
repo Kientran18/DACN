@@ -3,7 +3,11 @@
 lightgbm==4.7.0   # 4.6.0 (Kaggle, nơi train) và 4.7.0 nạp được file mô hình của nhau
 numpy
 pefile
-signify==0.8.1    # bản mới hơn làm hỏng SignedPEFile (ghi nhận khi train trên Kaggle)
+signify==0.7.1    # thrember (features.py) cắt lát signed_data.certificates; chỉ 0.7.x có CertificateStore là list.
+                  # Với 0.8.1, mọi tệp có chữ ký số lỗi TypeError khi trích đặc trưng (Windows 10 VM 2026-12-14:
+                  # 121/800 tệp SysWOW64 FEATURE_EXTRACTION_FAILED). Train không bị ảnh hưởng: đặc trưng lấy từ dữ liệu
+                  # thô EMBER2024 (scripts/ml/train_ember2024.py chỉ vector hóa jsonl có sẵn, không gọi SignedPEFile;
+                  # pip_freeze_*.txt ghi 0.8.1). 0.7.1 chưa cài thử trên Windows.
 # thrember (FutureComputing4AI/EMBER2024, Apache-2.0) KHÔNG có trên PyPI (đã kiểm tra 2026-11-18, pip: No matching distribution).
 # Cài từ nguồn GitHub theo hướng dẫn của dự án EMBER2024 (feature version 3, 2568 đặc trưng) rồi ghim commit khi chốt trên VM.
 # Lưu ý: thư viện oscrypto (phụ thuộc của signify) từng lỗi với OpenSSL 3.x hai chữ số khi train trên Kaggle; chưa kiểm tra trên Windows.
