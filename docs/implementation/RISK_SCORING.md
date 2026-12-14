@@ -181,6 +181,14 @@ Rule Sigma có logsource `windefend` cũng chỉ phản ánh phát hiện của 
 - `risk_report`: 50 alert; tiến trình NONE 2, low 28, medium 8, **không còn high** (lượt đầu có 1 high do Sigma trùng rule DACN); host critical 1, low 1. Host critical gồm RULE 60, CORRELATION 54 (DET-010 do bước 8, 9 chép, chạy rồi xóa tệp trong thư mục Temp), EXTERNAL_AV 25 và thưởng: nhiều hành vi khác nhau trong một giờ demo.
 - Báo nhầm ML_STATIC: `ML_EMBER2024_MODELS.md` mục 3.3 (0/2.526 tệp ≥ 0,9).
 
+### 3.9. Lượt chạy VM thứ tư: kiểm v6/v7 khi bật Sigma (người dùng chạy 2026-12-14, một lần)
+
+- Demo bước 1–5, 7, 8 PASS (bước 5 hết FAIL sai sau bản sửa trình demo); bước 9 PASS khi ML bật (một lần chạy trước đó FAIL vì ML đang tắt, đúng như thông báo).
+- **v6 xác nhận trên VM:** bước 3 (khóa Run) ra **50 medium** với RULE và SIGMA (lượt đầu 65 high). Ở host, 5 alert Sigma gộp còn một (`dedup.SIGMA.occurrences = 5`).
+- **v7 xác nhận trên VM:** ở host, alert Sigma `Windows Defender Threat Detected` gộp với DET-201 (`dedup.DACN-DET-201.occurrences = 2`), nhóm EXTERNAL_AV 45 (giữ level high của Sigma).
+- `risk_report`: 71 alert; tiến trình NONE 4, low 33, medium 12, không có high; host critical 1 (RULE 60, CORRELATION 54, EXTERNAL_AV 45, SIGMA 25, thưởng 20: nhiều hành vi trong một giờ demo), low 1.
+- **Hai hostname đã rõ:** host thứ hai là một máy có tên khác hẳn, chỉ có một alert Defender từ ngày 2026-11-10 (dữ liệu cũ trước khi dùng VM hiện tại). Không phải lỗi chuẩn hóa hostname; không cần sửa.
+
 ## 4. Cấu hình có phiên bản
 
 Tệp `config/risk-scoring.yaml`:

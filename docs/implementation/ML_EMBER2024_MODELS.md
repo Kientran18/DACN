@@ -89,6 +89,21 @@ git checkout -- models\ember2024
 - Demo bước 9 PASS: ML_STATIC `SCORED` với bản sao `whoami.exe` (điểm 0,004, 0 điểm rủi ro).
 - Đọc đúng: chỉ đo báo nhầm trên một mẫu tệp hệ thống của một máy; không đo khả năng phát hiện; Win32 và Dot_Net gần như chưa được đo; chưa đủ để gọi là hiệu chỉnh ngưỡng.
 
+### 3.4. Báo nhầm của mô hình Win32 trên VM (người dùng chạy 2026-12-14, một lần)
+
+`--dir C:\Windows\SysWOW64 --dir C:\Windows\Microsoft.NET --max-files 3000`. Dừng ở 3.000 tệp đầu, toàn bộ nằm trong SysWOW64, nên thư mục .NET **chưa được duyệt**: mô hình Dot_Net vẫn chưa có số đo.
+
+| Win32 (mô hình tác giả) | Giá trị |
+|---|---|
+| Số tệp chấm được | 2.286 |
+| p50 / p90 / p99 | 0,0008 / 0,008 / 0,067 |
+| Điểm cao nhất | 0,887 |
+| ≥ 0,5 | 7 |
+| ≥ 0,9 (ngưỡng tin cậy) | **0** (Wilson 95%: 0–0,17%) |
+
+- Không chấm được: 683 tệp Win32 `FEATURE_EXTRACTION_FAILED` (khoảng 23% tệp Win32 đã duyệt), 1 `NOT_PE`. Nguyên nhân chưa điều tra (cần xem `thrember` lỗi ở loại tệp nào).
+- Gộp với mục 3.3: 4.812 tệp coi là lành tính được chấm qua hai lượt, **0 tệp ≥ 0,9**; điểm cao nhất 0,887, sát ngưỡng. Vẫn chỉ đo báo nhầm, không đo phát hiện.
+
 ## 4. Cách nạp (qua `src/detection/ml/loader.py`)
 
 `loader.py` không giải tuần tự hóa (không pickle); bạn cung cấp `predictor_factory`:
