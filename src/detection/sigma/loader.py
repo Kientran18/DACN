@@ -42,10 +42,14 @@ def load_sigma_config(path: Optional[Path] = None) -> dict:
     if path is None and not DEFAULT_CONFIG.exists():
         return dict(DEFAULTS)
     p = Path(path) if path else DEFAULT_CONFIG
+    hint = ("; tệp có thể rỗng hoặc hỏng mã hóa: khôi phục bằng git checkout -- config/sigma-rules.yaml rồi sửa bằng "
+            "Notepad (Windows PowerShell 5.1: Get-Content/Set-Content đọc UTF-8 như ANSI và làm hỏng chữ tiếng Việt)")
     try:
-        data = yaml.safe_load(p.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as exc:
-        raise SigmaConfigError(f"SIGMA-CFG: không đọc được {p.name}") from exc
+        data = yaml.safe_load(p.read_text(encoding="utf-8-sig"))     # -sig: nhận BOM do Set-Content -Encoding UTF8 ghi
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise SigmaConfigError(f"SIGMA-CFG: không đọc được {p.name}{hint}") from exc
+    if not isinstance(data, dict):
+        raise SigmaConfigError(f"SIGMA-CFG: cấu hình phải là mapping{hint}")
     return validate_config(data)
 
 

@@ -105,6 +105,17 @@ class Api:
             raise ApiError(e.code, e.reason) from None
         except urllib.error.URLError as e:
             raise ApiError(0, str(e.reason)) from None
+        except (TimeoutError, OSError) as e:       # API chậm (core đang nạp tồn đọng) hoặc mất kết nối: lỗi tạm thời
+            raise ApiError(0, f"{type(e).__name__}: {e}") from None
+
+
+def transient(e: ApiError) -> bool:
+    """status 0 = không nhận được phản hồi HTTP (timeout, mất kết nối): thử lại trong thời gian chờ thay vì dừng demo."""
+    return e.status == 0
+
+
+def note_retry(e: ApiError) -> None:
+    print(f"   ... API chưa trả lời ({e}); thử lại", flush=True)
 
 
 # ------------------------------------------------------------------------------------------------ ngữ cảnh và lệnh
@@ -228,7 +239,7 @@ STEPS: Dict[str, Dict[str, Any]] = {
           "prep": _prep_4104, "post": _clean_4104,
           "actions": lambda c: [[c.ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_4104_path(c)]]},
     "9": {"title": "ML: chạy một tiến trình mới (bản sao whoami.exe trong %TEMP%\\dacn_lab), xem ML_BEHAVIOR/ML_STATIC trong điểm rủi ro",
-          "evidence": "Chạy một lần trên VM 2026-12-12: FAIL (MODEL_REJECTED do Git đổi CRLF tệp mô hình, đã sửa bằng .gitattributes, chưa chạy lại); ML tắt mặc định, cần bật config/ml-detectors.yaml (xem DEMO_TIEN_DO mục 3c)",
+          "evidence": "VM 2026-12-13/14: PASS (ML_STATIC SCORED; ML_BEHAVIOR SCORED sau khi train baseline); ML tắt mặc định, cần bật config/ml-detectors.yaml (xem DEMO_TIEN_DO mục 3c)",
           "expect_rules": [], "ml_check": True,
           "prep": _prep_ml, "post_after_check": _clean_ml,
           "actions": lambda c: [[ml_exe_path(c)]]},
@@ -311,22 +322,36 @@ def evaluate_ml(enabled: Dict[str, bool], risk_out: Optional[Dict]) -> Dict:
 
 
 def ml_wait(api: Api, c: Ctx, t0: datetime, timeout: int) -> Dict:
-    enabled = (((api.get("/health").get("core") or {}).get("ml") or {}).get("enabled")) or {}
     deadline = time.monotonic() + timeout
+    enabled = None
     while True:
         risk_out = None
-        items = api.get("/investigation/process-search", image=c.m("ML"), limit=50).get("items", [])
-        if items:
-            w = items[-1]
-            risk_out = api.get("/risk/process", hostname=w["hostname"], process_guid=w["process_guid"])
+        try:
+            if enabled is None:
+                enabled = (((api.get("/health").get("core") or {}).get("ml") or {}).get("enabled")) or {}
+            items = api.get("/investigation/process-search", image=c.m("ML"), limit=50).get("items", [])
+            if items:
+                w = items[-1]
+                risk_out = api.get("/risk/process", hostname=w["hostname"], process_guid=w["process_guid"])
+        except ApiError as e:
+            if not transient(e) or deadline - time.monotonic() <= 0:
+                raise
+            note_retry(e)
+            time.sleep(5)
+            continue
         res = evaluate_ml(enabled, risk_out)
         left = deadline - time.monotonic()
         if (res.get("ml_done") or not any(enabled.values())) or left <= 0:
             break
         print(f"   ... chờ tín hiệu ML ({int(left)} s còn lại; pending_segments={pending_segments(api)})", flush=True)
         time.sleep(min(10, max(1, left)))
-    fresh = [a for a in fetch_alerts(api) if is_fresh(a, t0)]
-    res["other_fresh_alerts"] = sorted({a.get("rule_id") for a in fresh})   # ví dụ DET-010 vì chép-chạy-xóa trong Temp
+    try:
+        fresh = [a for a in fetch_alerts(api) if is_fresh(a, t0)]
+        res["other_fresh_alerts"] = sorted({a.get("rule_id") for a in fresh})   # ví dụ DET-010 vì chép-chạy-xóa trong Temp
+    except ApiError as e:
+        if not transient(e):
+            raise
+        res["other_fresh_alerts"] = f"không lấy được ({e})"
     return res
 
 
@@ -345,9 +370,16 @@ def pending_segments(api: Api) -> Optional[int]:
 def wait_and_evaluate(api: Api, step: Dict, t0: datetime, marker: Optional[str], timeout: int, quiet_wait: int,
                       before: Optional[Dict[str, int]] = None) -> Dict:
     deadline = time.monotonic() + (quiet_wait if step.get("expect_none") else timeout)
-    res: Dict = {}
+    res: Dict = {"verdict": "FAIL", "found": [], "note": "API chưa trả lời trong thời gian chờ"}
     while True:
-        res = evaluate(step, fetch_alerts(api), t0, marker, before)
+        try:
+            res = evaluate(step, fetch_alerts(api), t0, marker, before)
+        except ApiError as e:
+            if not transient(e) or deadline - time.monotonic() <= 0:
+                raise
+            note_retry(e)
+            time.sleep(5)
+            continue
         done_ok = not step.get("expect_none") and res["verdict"] == "PASS"
         left = deadline - time.monotonic()
         if done_ok or left <= 0:
@@ -362,7 +394,12 @@ def wait_and_evaluate(api: Api, step: Dict, t0: datetime, marker: Optional[str],
                 break
             print("   ... core còn segment chưa nạp, chờ thêm 10 s", flush=True)
             time.sleep(10)
-        res = evaluate(step, fetch_alerts(api), t0, marker, before)
+        try:
+            res = evaluate(step, fetch_alerts(api), t0, marker, before)
+        except ApiError as e:
+            if not transient(e):
+                raise
+            note_retry(e)                       # giữ kết quả lần đánh giá trước
     return res
 
 

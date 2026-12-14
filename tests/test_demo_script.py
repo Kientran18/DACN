@@ -256,3 +256,49 @@ def test_evaluate_ml_static_insufficient_is_partial_and_pending_waits():
     assert r["verdict"] == "PARTIAL" and r["ml"]["ML_STATIC"] == {"status": "INSUFFICIENT_TELEMETRY", "reason": "DEPENDENCY_MISSING"}
     r2 = demo.evaluate_ml({"ML_BEHAVIOR": True}, _risk())
     assert r2["verdict"] == "FAIL" and r2["ml_done"] is False
+
+
+# ------------------------------------------------------------------------- API chậm không làm dừng trình demo
+# Lỗi quan sát trên Windows 10 VM 2026-12-14: ngay sau khi khởi động, core bận nạp hàng nghìn sự kiện tồn đọng, một lần gọi
+# /investigation/process-search quá 20 s và TimeoutError làm cả trình demo dừng (traceback).
+def test_api_get_turns_timeout_into_transient_api_error(monkeypatch):
+    def slow(*a, **k):
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(demo.urllib.request, "urlopen", slow)
+    with pytest.raises(demo.ApiError) as e:
+        demo.Api("http://127.0.0.1:1", "t").get("/health")
+    assert e.value.status == 0 and "timed out" in str(e.value)
+
+
+class _FlakyApi:
+    """Lần gọi đầu tới mỗi đường dẫn trong `flaky` bị quá thời gian, các lần sau trả dữ liệu."""
+    def __init__(self, routes, flaky):
+        self.routes, self.flaky, self.calls = routes, set(flaky), []
+
+    def get(self, path, **params):
+        self.calls.append(path)
+        if path in self.flaky:
+            self.flaky.discard(path)
+            raise demo.ApiError(0, "timed out")
+        r = self.routes[path]
+        return r() if callable(r) else r
+
+
+def test_wait_and_evaluate_survives_transient_timeout(monkeypatch):
+    monkeypatch.setattr(demo.time, "sleep", lambda s: None)
+    alert = _alert("DACN-DET-001", T0 + timedelta(seconds=3), occurrence_count=1)
+    api = _FlakyApi({"/alerts": {"items": [alert]}, "/health": {"core": {}}}, flaky={"/alerts"})
+    r = demo.wait_and_evaluate(api, demo.STEPS["2"], T0, None, timeout=60, quiet_wait=5, before={})
+    assert r["verdict"] == "PASS" and api.calls.count("/alerts") >= 2
+
+
+def test_ml_wait_survives_transient_timeout(monkeypatch):
+    monkeypatch.setattr(demo.time, "sleep", lambda s: None)
+    proc = {"hostname": "HOST-X", "process_guid": "g1"}
+    risk = {"components": [{"category": "ML_STATIC", "ml_score": 0.01, "points": 0.0, "details": {}}],
+            "not_evaluated": [], "score": 0.0, "level": "NONE"}
+    api = _FlakyApi({"/health": {"core": {"ml": {"enabled": {"ML_STATIC": True, "ML_BEHAVIOR": False}}}},
+                     "/investigation/process-search": {"items": [proc]}, "/risk/process": risk,
+                     "/alerts": {"items": []}}, flaky={"/investigation/process-search"})
+    r = demo.ml_wait(api, CTX, T0, timeout=60)
+    assert r["verdict"] == "PASS" and api.calls.count("/investigation/process-search") >= 2
