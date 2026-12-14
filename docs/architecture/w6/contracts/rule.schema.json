@@ -166,6 +166,14 @@
         }
       }
     },
+    "exclude_script_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 4
+      },
+      "minItems": 1
+    },
     "required_fields": {
       "type": "array",
       "items": {

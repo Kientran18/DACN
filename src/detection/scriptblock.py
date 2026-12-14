@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import fnmatch
 import hashlib
 import re
 from typing import Dict, List, Optional, Tuple
@@ -72,9 +73,32 @@ def decode_candidates(text: str, min_length: int, max_candidates: int = DEFAULT_
     return out, seen
 
 
+def _norm_path(p: str) -> str:
+    return p.replace("/", "\\").lower()
+
+
+def from_trusted_path(parts: List[dict], globs: List[str]) -> bool:
+    """True khi MỌI phần có Path (4104 'Path', cột script_path) khớp một mẫu tin cậy (fnmatch, không phân biệt hoa/thường).
+    Phần không có Path (chạy tương tác, hoặc thiếu) -> không chứng minh được nguồn -> False. Path có '..' -> False."""
+    if not globs or not parts:
+        return False
+    pats = [_norm_path(g) for g in globs]
+    for p in parts:
+        path = p.get("script_path")
+        if not path:
+            return False
+        n = _norm_path(path)
+        if "\\..\\" in n or n.endswith("\\..") or not any(fnmatch.fnmatchcase(n, g) for g in pats):
+            return False
+    return True
+
+
 def evaluate_scriptblock(rule: dict, hostname: str, script_block_id: str, total: int,
                          parts: List[dict]) -> Optional[DetectionResult]:
-    """MATCH hoặc None (không khớp thì không lưu kết quả, như NO_MATCH của rule single)."""
+    """MATCH hoặc None (không khớp thì không lưu kết quả, như NO_MATCH của rule single).
+    Rule có `exclude_script_paths`: block nạp từ thư mục module tin cậy -> None (DET-203 v2, w8 mục 12.18)."""
+    if from_trusted_path(parts, rule.get("exclude_script_paths") or []):
+        return None
     text, nums, ids = assemble(parts)
     missing = [f"MessageNumber:{n}" for n in range(1, total + 1) if n not in set(nums)]
     patterns = rule["patterns"]

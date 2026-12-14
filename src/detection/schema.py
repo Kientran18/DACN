@@ -61,6 +61,9 @@ RULE_SCHEMA = {
                    "properties": {"min_length": {"type": "integer", "minimum": 16, "maximum": 100000},
                                   "max_candidates": {"type": "integer", "minimum": 1, "maximum": 1000},
                                   "max_decoded_bytes": {"type": "integer", "minimum": 64, "maximum": 10485760}}},
+        # Rule 'scriptblock': bỏ qua block mà MỌI phần có Path (4104) khớp một mẫu fnmatch (không phân biệt hoa/thường).
+        # Dùng cho thư mục module tin cậy; Path rỗng (tương tác) không bao giờ bị bỏ qua (w8 mục 12.18).
+        "exclude_script_paths": {"type": "array", "items": {"type": "string", "minLength": 4}, "minItems": 1},
         "required_fields": {"type": "array", "items": {"type": "string"}},
         "match": {"type": "object", "additionalProperties": False,
                   "properties": {"all": {"type": "array", "items": _COND},

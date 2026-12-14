@@ -23,7 +23,7 @@ DLS = "Down" + "loadString"
 NS = "http://schemas.microsoft.com/win/2004/08/events/event"
 
 
-def ps_xml(rid, num, total, text, sbid="00000000-0000-4000-8000-0000000000f1", ts="2026-11-28T01:10:00.0000000Z"):
+def ps_xml(rid, num, total, text, sbid="00000000-0000-4000-8000-0000000000f1", ts="2026-11-28T01:10:00.0000000Z", path=""):
     return (f"<Event xmlns='{NS}'><System><Provider Name='Microsoft-Windows-PowerShell' "
             "Guid='{a0c1853b-5c40-4b15-8766-3cf1c58f985a}'/><EventID>4104</EventID><Version>1</Version><Level>5</Level>"
             f"<Task>2</Task><Opcode>15</Opcode><Keywords>0x0</Keywords><TimeCreated SystemTime='{ts}'/>"
@@ -32,7 +32,7 @@ def ps_xml(rid, num, total, text, sbid="00000000-0000-4000-8000-0000000000f1", t
             "<Security UserID='S-1-5-21-0-0-0-1001'/></System><EventData>"
             f"<Data Name='MessageNumber'>{num}</Data><Data Name='MessageTotal'>{total}</Data>"
             f"<Data Name='ScriptBlockText'>{escape(text)}</Data><Data Name='ScriptBlockId'>{sbid}</Data>"
-            "<Data Name='Path'></Data></EventData></Event>")
+            f"<Data Name='Path'>{escape(path)}</Data></EventData></Event>")
 
 
 class Env:
@@ -161,3 +161,49 @@ def test_existing_benign_fixtures_do_not_trigger(tmp_path, name):
     e.ingest(list(bc.iter_raw_xml_from_file(fix)))
     res, _ = e.run()
     assert not only(res, "DACN-DET-203") and not only(res, "DACN-DET-204")
+
+
+# ---- DET-203 v2: loại trừ script nạp từ thư mục module tin cậy (nhiễu Import-Module trên VM, w8 mục 12.11) ----
+ART = "C:\\Users\\labuser\\Documents\\WindowsPowerShell\\Modules\\Invoke-AtomicRedTeam\\2.3.0\\Public\\x.ps1"
+SYS = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules\\Foo\\Foo.psm1"
+
+
+def test_det203_skips_trusted_module_paths(tmp_path):
+    e = Env(tmp_path)
+    e.ingest([ps_xml(70, 1, 1, f"$x | {IEX}", sbid="00000000-0000-4000-8000-0000000000a1", path=ART),
+              ps_xml(71, 1, 1, f"$x | {IEX}", sbid="00000000-0000-4000-8000-0000000000a2", path=SYS.upper()),
+              ps_xml(72, 1, 1, f"$x | {IEX}", sbid="00000000-0000-4000-8000-0000000000a3",
+                     path="C:\\Users\\labuser\\Desktop\\evil.ps1"),
+              ps_xml(73, 1, 1, f"$x | {IEX}", sbid="00000000-0000-4000-8000-0000000000a4")])   # tương tác: Path rỗng
+    rs = only(e.run()[0], "DACN-DET-203")
+    assert sorted(r.subject.split("|")[1][-2:] for r in rs) == ["a3", "a4"]
+
+
+def test_exclusion_needs_every_part_from_trusted_path():
+    rule = {"rule_id": "DACN-DET-990", "rule_version": 1, "severity": "low", "patterns": ["invoke-expression"],
+            "exclude_script_paths": ["?:\\windows\\system32\\windowspowershell\\v1.0\\modules\\*"]}
+    parts = [{"message_number": 1, "script_block_text": "a", "event_id": "e1", "script_path": SYS},
+             {"message_number": 2, "script_block_text": IEX, "event_id": "e2", "script_path": None}]
+    assert evaluate_scriptblock(rule, "H", "s", 2, parts) is not None      # một phần không rõ nguồn -> vẫn đánh giá
+    parts[1]["script_path"] = SYS
+    assert evaluate_scriptblock(rule, "H", "s", 2, parts) is None
+    parts[1]["script_path"] = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules\\..\\..\\evil.ps1"
+    assert evaluate_scriptblock(rule, "H", "s", 2, parts) is not None      # '..' không được tính là trong thư mục tin cậy
+
+
+def test_det204_not_excluded_and_det203_v2_shipped():
+    rules = load_rules()
+    r = rules["DACN-DET-203"]
+    assert r["rule_version"] == 2 and r["exclude_script_paths"]
+    assert not rules["DACN-DET-204"].get("exclude_script_paths")
+
+
+def test_loader_rejects_exclude_script_paths_on_non_scriptblock(tmp_path):
+    import yaml
+    from detection.loader import RuleError
+    src = Path(__file__).resolve().parents[2] / "src/detection/rules/dacn-det-001.yaml"
+    d = yaml.safe_load(src.read_text(encoding="utf-8"))
+    d["exclude_script_paths"] = ["c:\\x\\*"]
+    (tmp_path / "r.yaml").write_text(yaml.safe_dump(d, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(RuleError):
+        load_rules(tmp_path)

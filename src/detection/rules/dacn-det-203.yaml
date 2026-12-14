@@ -1,5 +1,5 @@
 rule_id: DACN-DET-203
-rule_version: 1
+rule_version: 2
 name: Script block PowerShell có dấu hiệu tải-chạy, giải mã hoặc nạp mã vào bộ nhớ
 description: >
   Mục đích: tìm trong NỘI DUNG script (PowerShell Script Block Logging, Event 4104) các dấu hiệu thường gặp ở script tải-chạy,
@@ -17,6 +17,15 @@ source_events:
 patterns: [frombase64string, invoke-expression, "iex(", downloadstring, downloadfile, net.webclient, "-bxor",
            "reflection.assembly]::load", virtualalloc]
 group_by_field: script_block_id
+# v2 (2026-12-14, người dùng yêu cầu thay Cyber): bỏ qua block mà MỌI phần có Path (4104) nằm trong thư mục module tin cậy.
+# Lý do: trên VM 5 alert DET-203 nghi do Import-Module của công cụ kiểm thử (w8 mục 12.11). Path rỗng (gõ tương tác) vẫn đánh giá.
+# Hai mục đầu là thư mục chỉ Administrator ghi được. Mục cuối là thư mục người dùng ghi được (Install-Module -Scope CurrentUser
+# của Invoke-AtomicRedTeam): CHỈ dành cho VM lab; kẻ tấn công có quyền người dùng có thể đặt script ở đó để né DET-203.
+# Xóa mục cuối khi không dùng Invoke-AtomicRedTeam.
+exclude_script_paths:
+  - "?:\\windows\\system32\\windowspowershell\\v1.0\\modules\\*"
+  - "?:\\program files\\windowspowershell\\modules\\*"
+  - "?:\\users\\*\\documents\\windowspowershell\\modules\\invoke-atomicredteam\\*"
 mitre_technique_ids: [T1059.001]
 mitre_basis: docs/research/cyber/w5/01-detection-required-fields-and-mitre-to-data.md mục 2 (T1059.001 PowerShell; ghi nhận thiếu 4104)
 false_positives:
@@ -28,4 +37,6 @@ limitations:
   - Danh sách mẫu do Software đề xuất, người dùng duyệt (D6) thay cho Cyber; chưa đo FP trên tải lành tính
   - Nếu block thiếu phần đã MATCH, alert giữ coverage PARTIAL dù phần thiếu đến sau
   - Chưa nối với process_guid của Sysmon (hạng mục 4)
+  - exclude_script_paths dựa vào trường Path do PowerShell ghi; script đặt vào thư mục được loại trừ sẽ không bị DET-203 xét
+  - Nguồn nhiễu Import-Module trên VM suy ra từ thời điểm, chưa đối chiếu Path thật; chưa chạy lại trên VM sau v2
 validation_status: synthetic_only

@@ -52,8 +52,8 @@ def validate_rule(rule: dict, source: str = "") -> dict:
     elif wc.POWERSHELL_CHANNEL in channels:
         # evaluator 'single' chép nguyên giá trị trường vào matched_fields -> lộ văn bản script (có thể chứa bí mật, w8 mục 2.7)
         raise RuleError(f"{source}: kênh PowerShell chỉ dùng rule 'scriptblock' (không chép văn bản script vào alert)")
-    if (r.get("patterns") or r.get("base64")) and r["type"] != "scriptblock":
-        raise RuleError(f"{source}: patterns/base64 chỉ dùng cho rule 'scriptblock'")
+    if (r.get("patterns") or r.get("base64") or r.get("exclude_script_paths")) and r["type"] != "scriptblock":
+        raise RuleError(f"{source}: patterns/base64/exclude_script_paths chỉ dùng cho rule 'scriptblock'")
     if r.get("detection_source") == "EXTERNAL_DEFENDER" and set(channels) != {wc.DEFENDER_CHANNEL}:
         raise RuleError(f"{source}: detection_source EXTERNAL_DEFENDER chỉ dùng cho rule đọc riêng kênh Defender")
     if r["type"] == "sigma":
