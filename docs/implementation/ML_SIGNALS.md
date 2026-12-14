@@ -51,6 +51,8 @@ Mỗi đặc trưng của một tiến trình mang `values`, `source_event_ids` 
 điểm                = Σ w_i · độ_hiếm_i / Σ w_i   (chỉ trên đặc trưng có dữ liệu)
 ```
 
+**Lần đầu chạy trên Windows 10 VM (người dùng chạy 2026-12-14, một lần):** train baseline 30 ngày trên Silver của VM được `n_processes = 6.902` (dữ liệu có cả các lượt demo, Atomic, EICAR nên không phải baseline sạch). Demo bước 9: bản sao `whoami.exe` ở đường dẫn mới ra `ML_BEHAVIOR` 1,0 (cả ba đặc trưng `parent_child_pair`, `image_path`, `image_user` chưa từng thấy), 20 điểm rủi ro, mức low; ML_STATIC cùng lúc 0,004. Đúng thiết kế (tiến trình mới ở đường dẫn mới là hiếm), không phải số đo chất lượng.
+
 **Hiếm không có nghĩa là độc hại.** Phần mềm mới cài, bản cập nhật hay công cụ quản trị dùng một lần đều hiếm. Vì vậy điểm này chỉ góp tối đa 12/100 vào điểm rủi ro khi dưới ngưỡng tin cậy; từ cấu hình rủi ro v4 (2026-12-12), điểm ≥ 0,9 góp 20 điểm và được tính là một cơ chế khi cộng thưởng, nhưng riêng ML không bao giờ vượt 59/100 (dưới mức high). Xem [RISK_SCORING.md](RISK_SCORING.md) mục 3.1.
 
 ### 3.4. Tách train và score, chống rò rỉ

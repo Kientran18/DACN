@@ -104,6 +104,14 @@ git checkout -- models\ember2024
 - Không chấm được: 683 tệp Win32 `FEATURE_EXTRACTION_FAILED` (khoảng 23% tệp Win32 đã duyệt), 1 `NOT_PE`. Nguyên nhân chưa điều tra (cần xem `thrember` lỗi ở loại tệp nào).
 - Gộp với mục 3.3: 4.812 tệp coi là lành tính được chấm qua hai lượt, **0 tệp ≥ 0,9**; điểm cao nhất 0,887, sát ngưỡng. Vẫn chỉ đo báo nhầm, không đo phát hiện.
 
+### 3.5. Lượt 5 trên VM: hai lỗi làm sai số đo ở mục 3.3–3.4 (2026-12-14)
+
+**Lỗi 1: không tệp nào được xếp loại `dotnet`.** `classify_pe` (`src/detection/ml/static_scorer.py`) đọc `NumberOfRvaAndSizes` và mục CLR (DataDirectory[14]) lệch 4 byte so với đặc tả PE/COFF, nên **mô hình Dot_Net chưa từng được dùng** trên tệp thật: assembly .NET bị chấm bằng mô hình Win32/Win64. Lượt 5 quét `C:\Windows\Microsoft.NET` (566 tệp duy nhất) không có tệp `dotnet` nào. Hàm dựng PE giả trong test cũng ghi lệch y hệt nên test không phát hiện. Đã sửa ngày 2026-12-14: test mới đối chiếu bố cục với `pefile`; đối chiếu trên tệp thật (6 tệp native Win32/Win64 và một assembly .NET `Python.Runtime.dll` của gói `pythonnet`) khớp `pefile`. Hệ quả: số đo Win32/Win64 ở mục 3.3–3.4 có lẫn assembly .NET (chưa biết tỷ lệ).
+
+**Lỗi 2: `FEATURE_EXTRACTION_FAILED` ở tệp có chữ ký số.** Script chẩn đoán chạy `thrember` trên 800 tệp SysWOW64: 121 tệp lỗi, **toàn bộ** cùng một lỗi `TypeError: 'CertificateStore' object is not subscriptable`. `thrember` cắt lát `signed_data.certificates`; chỉ `signify` 0.7.x có `CertificateStore` là list, còn `requirements-ml.txt` ghim 0.8.1. Đã đổi sang `signify==0.7.1` (đối chiếu mã nguồn 0.7.1, 0.8.1, 0.9.2; 0.7.1 có đủ API `thrember` dùng). **Chưa cài thử 0.7.1 trên Windows.** Trong mẫu chẩn đoán, 100% lỗi là lỗi này; nhiều khả năng đây cũng là nguyên nhân chính của 463, 683 và 444 tệp lỗi ở các lượt đo (chưa kiểm từng tệp). Vì vậy các số đo báo nhầm đến nay **có thể thiếu phần lớn tệp có chữ ký số** (đa số tệp hệ thống); cần đo lại.
+
+Số đo lượt 5 (chạy với cả hai lỗi): `Microsoft.NET`, 1.116 tệp duyệt, 122 chấm được (Win32 112, Win64 10), 0 tệp ≥ 0,5; 444 lỗi trích đặc trưng.
+
 ## 4. Cách nạp (qua `src/detection/ml/loader.py`)
 
 `loader.py` không giải tuần tự hóa (không pickle); bạn cung cấp `predictor_factory`:
